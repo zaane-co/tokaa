@@ -24,7 +24,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div>
-      <PageHeader title={`Contacts${count !== null ? ` (${count})` : ""}`}>
+      <PageHeader title={`Contacts${count !== null ? ` (${count})` : ""}`} sub="Everyone who has talked to your automations.">
         <a href={exportUrl} className={linkButton({ variant: "outline" })}>Export CSV</a>
       </PageHeader>
       <form className="mb-4 flex flex-wrap gap-2">

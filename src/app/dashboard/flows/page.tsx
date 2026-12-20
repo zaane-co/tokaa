@@ -72,7 +72,7 @@ export default async function AutomationsPage() {
               <Link key={f.id} href={`/dashboard/flows/${f.id}`} className="grid grid-cols-[1fr_120px] items-start rounded-2xl border bg-white px-6 py-5 transition-colors hover:border-zinc-300 hover:bg-[#fafafa]">
                 <div className="flex min-w-0 flex-col gap-2.5">
                   <div className="flex items-center gap-3">
-                    <span className={live ? "rounded-md bg-[#c4302b] px-2 py-0.5 text-xs font-semibold text-white" : "rounded-md bg-[#e4e4e4] px-2 py-0.5 text-xs font-semibold text-zinc-600"}>
+                    <span className={live ? "rounded-md bg-[#F00D46] px-2 py-0.5 text-xs font-semibold text-white" : "rounded-md bg-[#e4e4e4] px-2 py-0.5 text-xs font-semibold text-zinc-600"}>
                       {live ? "LIVE" : "OFF"}
                     </span>
                     <span className="truncate text-lg font-medium">{f.name}</span>

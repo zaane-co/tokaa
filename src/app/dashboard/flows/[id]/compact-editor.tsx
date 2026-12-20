@@ -507,7 +507,7 @@ export function CompactEditor({
             {msg?.ok && !pending && <span data-saved className="text-sm text-emerald-700">{msg.ok}</span>}
             {s.live ? (
               <>
-                <span className="rounded-md bg-[#c4302b] px-2 py-0.5 text-xs font-semibold text-white">LIVE</span>
+                <span className="rounded-md bg-[#F00D46] px-2 py-0.5 text-xs font-semibold text-white">LIVE</span>
                 <button type="button" disabled={pending} onClick={() => save(false)} className="rounded-lg border border-zinc-300 bg-white px-4 py-2 font-medium hover:bg-zinc-50">Pause</button>
                 <button type="button" disabled={pending} onClick={() => save(true)} className="rounded-lg bg-[#2563eb] px-5 py-2 font-medium text-white hover:bg-[#1d4ed8]">{pending ? "Saving..." : "Save"}</button>
               </>

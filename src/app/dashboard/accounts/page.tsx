@@ -15,7 +15,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div>
-      <PageHeader title="Instagram accounts">
+      <PageHeader title="Accounts" sub="The Instagram accounts TOKAA runs.">
         {metaReady ? (
           <a href="/api/auth/instagram/start" className={linkButton()}>Connect Instagram account</a>
         ) : (

@@ -11,10 +11,13 @@ export function NoAccount() {
   );
 }
 
-export function PageHeader({ title, children }: { title: string; children?: React.ReactNode }) {
+export function PageHeader({ title, sub, children }: { title: string; sub?: string; children?: React.ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-xl font-semibold">{title}</h1>
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
+        {sub && <p className="mt-1 text-zinc-500">{sub}</p>}
+      </div>
       <div className="flex items-center gap-2">{children}</div>
     </div>
   );

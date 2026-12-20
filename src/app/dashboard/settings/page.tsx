@@ -9,7 +9,7 @@ export default async function SettingsPage() {
   const { data: a } = await db().from("connected_accounts").select("fallback_enabled, fallback_message, sends_per_minute").eq("id", current.id).single();
   return (
     <div>
-      <PageHeader title={`Settings for @${current.username ?? "account"}`} />
+      <PageHeader title="Settings" sub={`How @${current.username ?? "this account"} replies when nothing else matches.`} />
       <SettingsForm fallbackEnabled={a?.fallback_enabled ?? false} fallbackMessage={a?.fallback_message ?? ""} sendsPerMinute={a?.sends_per_minute ?? 30} />
     </div>
   );

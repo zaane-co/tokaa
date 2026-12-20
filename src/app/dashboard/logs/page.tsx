@@ -31,7 +31,7 @@ export default async function LogsPage({ searchParams }: { searchParams: Promise
 
   return (
     <div>
-      <PageHeader title="Logs" />
+      <PageHeader title="Activity" sub="Every message in and out, newest first." />
       <div className="mb-4 flex gap-2">
         {[["messages", "Messages"], ["webhooks", "Webhook events"]].map(([v, l]) => (
           <Link key={v} href={`?tab=${v}`} className={cn("rounded-lg border px-3 py-1.5 text-sm", tab === v ? "bg-foreground text-background" : "hover:bg-muted")}>{l}</Link>

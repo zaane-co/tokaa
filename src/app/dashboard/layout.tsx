@@ -4,6 +4,7 @@ import { selectedAccount } from "@/lib/accounts";
 import { signOut } from "@/app/login/actions";
 import { switchAccount } from "@/app/dashboard/actions";
 import { AccountSwitcher, Nav } from "@/components/dashboard/nav";
+import { Logo } from "@/components/brand";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -11,7 +12,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <div className="flex min-h-screen flex-1">
       <aside className="sticky top-0 flex h-screen w-64 shrink-0 flex-col border-r bg-[#f7f7f7]">
-        <div className="px-6 pt-6 pb-5 text-2xl font-black tracking-tight">TOKAA</div>
+        <div className="px-6 pt-6 pb-5"><Logo /></div>
         <div className="mx-3 mb-4 border-b pb-4">
           <AccountSwitcher accounts={accounts} current={current?.id ?? null} action={switchAccount} />
         </div>

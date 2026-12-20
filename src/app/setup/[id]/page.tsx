@@ -1,3 +1,4 @@
+import { Logo } from "@/components/brand";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Check, ChevronLeft, Clock, Flame, Link2, PenLine } from "lucide-react";
@@ -76,7 +77,7 @@ export default async function SetupPage({
     return (
       <div className="flex min-h-screen flex-1 flex-col bg-zinc-100 px-6 py-8">
         <div className="flex items-center justify-between">
-          <span className="text-xl font-bold tracking-tight">TOKAA</span>
+          <Logo />
           <form action={skipStarter.bind(null, id)}>
             <button type="submit" className="text-sm font-medium text-zinc-700 hover:text-zinc-950">Look around first</button>
           </form>
@@ -107,7 +108,7 @@ export default async function SetupPage({
   return (
     <div className="grid min-h-screen flex-1 lg:grid-cols-2">
       <section className="flex flex-col bg-zinc-100 px-10 py-10 lg:px-20">
-        <span className="text-xl font-bold tracking-tight">TOKAA</span>
+        <Logo />
         <div className="my-auto py-12">
           <div className="relative mb-10 inline-block">
             {account.profile_picture_url ? (
