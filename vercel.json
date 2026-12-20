@@ -1,8 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "crons": [
-    { "path": "/api/cron/process-pending", "schedule": "*/5 * * * *" },
-    { "path": "/api/cron/run-jobs", "schedule": "* * * * *" },
+    { "path": "/api/cron/process-pending", "schedule": "0 4 * * *" },
+    { "path": "/api/cron/run-jobs", "schedule": "0 5 * * *" },
     { "path": "/api/cron/refresh-tokens", "schedule": "0 3 * * *" }
   ]
 }
