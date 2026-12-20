@@ -66,9 +66,18 @@ export async function listInstagramAccounts(token: string): Promise<{ accounts: 
   // reports the assets picked during login. Needs no extra permission.
   await attempt("granted", async () => {
     const env = metaEnv();
-    const r = await graph<{ data: { granular_scopes?: { scope: string; target_ids?: string[] }[] } }>("/debug_token", {
+    const r = await graph<{
+      data: { type?: string; scopes?: string[]; user_id?: string; profile_id?: string; granular_scopes?: { scope: string; target_ids?: string[] }[] };
+    }>("/debug_token", {
       query: { input_token: token, access_token: `${env.META_APP_ID}|${env.META_APP_SECRET}` },
     });
+    // Diagnostic (no secrets): token type and which asset IDs each permission covers.
+    const d = r.data;
+    tried.push(
+      `token ${d.type ?? "?"}, user ${d.user_id ?? "?"}, scopes [${(d.scopes ?? []).join(",")}], targets [${(d.granular_scopes ?? [])
+        .map((g) => `${g.scope}=${(g.target_ids ?? []).join("|") || "all"}`)
+        .join(", ")}]`,
+    );
     const ids = new Set<string>();
     for (const g of r.data.granular_scopes ?? []) {
       if (g.scope.startsWith("instagram")) for (const id of g.target_ids ?? []) ids.add(String(id));
