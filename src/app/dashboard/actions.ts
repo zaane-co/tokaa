@@ -144,7 +144,6 @@ export async function saveFlow(flowId: string, name: string, steps: EditorStep[]
     const { error } = await db().from("flow_steps").upsert(rows, { onConflict: "id" });
     if (error) return { error: error.message };
   }
-  revalidatePath(`/dashboard/flows/${flowId}`);
   return { error: null };
 }
 
@@ -241,12 +240,10 @@ export async function saveCompact(flowId: string, input: CompactInput): Promise<
   if (input.triggerId) {
     const { error } = await db().from("triggers").update(row).eq("id", input.triggerId).eq("account_id", account.id);
     if (error) return { error: error.message };
-    revalidatePath("/dashboard/triggers");
     return { error: null, triggerId: input.triggerId };
   }
   const { data, error } = await db().from("triggers").insert(row).select("id").single();
   if (error) return { error: error.message };
-  revalidatePath("/dashboard/triggers");
   return { error: null, triggerId: data.id };
 }
 

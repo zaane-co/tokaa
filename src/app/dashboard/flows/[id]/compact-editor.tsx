@@ -3,7 +3,6 @@
 /* eslint-disable @next/next/no-img-element -- Instagram CDN images, not worth next/image config */
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { AtSign, ChevronLeft, Hand, Heart, Link2, MessageCircle, MessageSquareText, Phone as PhoneIcon, Plus, Reply, Send, Video, X } from "lucide-react";
 import { saveCompact, type CompactInput } from "@/app/dashboard/actions";
 import { cn } from "@/lib/utils";
@@ -319,7 +318,6 @@ export function CompactEditor({
   /** Runs first (saves the Node steps); false stops the save. */
   beforeSave?: () => Promise<boolean>;
 }) {
-  const router = useRouter();
   const { anyPost, anyWord, keywordText } = s;
   const [showAll, setShowAll] = useState(false);
   const [tab, setTab] = useState<Tab>("post");
@@ -348,7 +346,6 @@ export function CompactEditor({
       setDraft(() => next);
       setMsg({ ok: live ? "Live. It's running from now on." : "Saved." });
       onSaved(next);
-      router.refresh();
     });
   };
 
