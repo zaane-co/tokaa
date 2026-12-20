@@ -55,13 +55,13 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
                 </div>
                 <dl className="grid grid-cols-2 gap-2 text-sm">
                   <dt className="text-muted-foreground">Token expires</dt>
-                  <dd>{fmt(a.token_expires_at)}{days !== null && ` (${days} days)`}</dd>
-                  <dt className="text-muted-foreground">Last refreshed</dt>
+                  <dd>{a.token_expires_at ? <>{fmt(a.token_expires_at)}{days !== null && ` (${days} days)`}</> : "Never"}</dd>
+                  <dt className="text-muted-foreground">Last checked</dt>
                   <dd>{fmt(a.token_refreshed_at)}</dd>
                 </dl>
                 {a.status_detail && <p className="text-sm text-red-600">{a.status_detail}</p>}
                 <div className="flex flex-wrap gap-2">
-                  <form action={refreshAccountToken.bind(null, a.id)}><Button size="sm" variant="outline">Refresh token</Button></form>
+                  <form action={refreshAccountToken.bind(null, a.id)}><Button size="sm" variant="outline">Check token</Button></form>
                   <form action={resubscribeAccount.bind(null, a.id)}><Button size="sm" variant="outline">Resubscribe webhooks</Button></form>
                   {a.status === "disconnected" ? (
                     <form action={reactivateAccount.bind(null, a.id)}><Button size="sm" variant="outline">Reactivate</Button></form>
