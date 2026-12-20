@@ -26,7 +26,7 @@ import type { EditorStep } from "@/app/dashboard/actions";
 import type { StepType } from "@/lib/supabase/types";
 
 export type CanvasStep = EditorStep & { id: string };
-export type TriggerInfo = { id: string; name: string | null; type: string; keywords: string[]; is_active: boolean };
+export type TriggerInfo = { id: string; name: string | null; type: string; keywords: string[]; is_active: boolean; unsaved?: boolean };
 
 export const ICONS: Record<StepType, typeof MessageSquare> = {
   message: MessageSquare,
@@ -221,8 +221,10 @@ function TriggerNode({ id, data }: NodeProps<Node<TriggerNodeData>>) {
           data.triggers.map((t, i) => (
             <div key={i} className="rounded-xl bg-[#1b212c] px-3 py-2.5">
               <p className="flex text-[11px] text-zinc-500">
-                {TRIGGER_TEXT[t.type] ?? t.type}{!t.is_active && " · off"}
-                <a href={`/dashboard/triggers/${t.id}`} className="nodrag ml-auto text-[#60a5fa] hover:underline">Edit</a>
+                {TRIGGER_TEXT[t.type] ?? t.type}{t.unsaved ? " · not saved" : !t.is_active ? " · off" : ""}
+                {t.id && !t.unsaved && t.type !== "comment_keyword" && (
+                  <a href={`/dashboard/triggers/${t.id}`} className="nodrag ml-auto text-[#60a5fa] hover:underline">Edit</a>
+                )}
               </p>
               <p className={cn("text-[13px] text-zinc-100", !t.is_active && "text-zinc-500")}>{t.keywords.length ? t.keywords.join(", ") : "Anything"}</p>
             </div>

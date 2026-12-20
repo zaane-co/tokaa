@@ -60,6 +60,48 @@ function initialState(name: string, steps: CanvasStep[], t: Trigger | null): Com
   };
 }
 
+/** Everything the compact form holds, kept by the parent so switching views never loses it. */
+export type Draft = CompactInput & { anyPost: boolean; anyWord: boolean; keywordText: string };
+
+export function makeDraft(name: string, steps: CanvasStep[], t: Trigger | null): Draft {
+  const base = initialState(name, steps, t);
+  base.opening.stepId ??= crypto.randomUUID();
+  base.link.stepId ??= crypto.randomUUID();
+  return { ...base, anyPost: t ? !t.post_id : false, anyWord: t ? t.keywords.length === 0 : false, keywordText: base.keywords.join(", ") };
+}
+
+/** Refresh the message parts from (node-edited) steps, keeping the trigger parts. */
+export function draftWithSteps(d: Draft, steps: CanvasStep[]): Draft {
+  const fresh = makeDraft(d.name, steps, null);
+  return { ...d, opening: steps.length ? fresh.opening : d.opening, link: steps.length ? fresh.link : d.link };
+}
+
+/** The steps the draft stands for, with stable ids (same shape saveCompact writes). */
+export function draftSteps(d: Draft): CanvasStep[] {
+  const out: CanvasStep[] = [];
+  if (d.opening.on) {
+    out.push({ id: d.opening.stepId!, type: "buttons", content: { text: d.opening.text, buttons: [{ kind: "next", title: d.opening.button }] }, pos: null });
+  }
+  const links = d.link.buttons.filter((b) => b.title.trim() || b.url.trim());
+  out.push(
+    links.length
+      ? { id: d.link.stepId!, type: "buttons", content: { text: d.link.text, buttons: links.map((b) => ({ kind: "url", title: b.title, url: b.url })) }, pos: null }
+      : { id: d.link.stepId!, type: "message", content: { text: d.link.text, quick_replies: [] }, pos: null },
+  );
+  return out;
+}
+
+/** Validates the draft and builds what saveCompact needs. */
+export function draftPayload(d: Draft, name: string, live: boolean): { error: string } | { input: CompactInput } {
+  if (!d.anyPost && !d.postId) return { error: "Pick a post or reel, or choose any post or reel." };
+  const keywords = d.anyWord ? [] : d.keywordText.split(",").map((k) => k.trim()).filter(Boolean);
+  if (!d.anyWord && keywords.length === 0) return { error: "Add a keyword, or choose any word." };
+  if (d.link.buttons.some((b) => !/^https?:\/\/\S+\.\S+/.test(b.url.trim()))) return { error: "Each link needs a full web address, starting with https://" };
+  const { anyPost, anyWord, keywordText, ...rest } = d;
+  void anyWord; void keywordText;
+  return { input: { ...rest, name, postId: anyPost ? null : d.postId, keywords, live } };
+}
+
 /* Small building blocks, styled after ManyChat's quick automation. */
 
 function Section({ title, children }: { title?: string; children: React.ReactNode }) {
@@ -234,8 +276,8 @@ function Bot({ account, children }: { account: Account; children: React.ReactNod
 export function CompactEditor({
   flowId,
   name,
-  steps,
-  trigger,
+  draft: s,
+  setDraft,
   media,
   mediaError,
   account,
@@ -243,25 +285,22 @@ export function CompactEditor({
 }: {
   flowId: string;
   name: string;
-  steps: CanvasStep[];
-  trigger: Trigger | null;
+  draft: Draft;
+  setDraft: (fn: (d: Draft) => Draft) => void;
   media: IgMedia[];
   mediaError: string | null;
   account: Account;
-  onSaved: () => void;
+  onSaved: (d: Draft) => void;
 }) {
   const router = useRouter();
-  const [s, setS] = useState<CompactInput>(() => initialState(name, steps, trigger));
-  const [anyPost, setAnyPost] = useState(trigger ? !trigger.post_id : false);
-  const [anyWord, setAnyWord] = useState(trigger ? trigger.keywords.length === 0 : false);
-  const [keywordText, setKeywordText] = useState(s.keywords.join(", "));
+  const { anyPost, anyWord, keywordText } = s;
   const [showAll, setShowAll] = useState(false);
   const [tab, setTab] = useState<Tab>("post");
   const [modal, setModal] = useState<{ index: number | null; title: string; url: string } | null>(null);
   const [msg, setMsg] = useState<{ error?: string; ok?: string } | null>(null);
   const [pending, start] = useTransition();
-  const set = (patch: Partial<CompactInput>) => {
-    setS((p) => ({ ...p, ...patch }));
+  const set = (patch: Partial<Draft>) => {
+    setDraft((p) => ({ ...p, ...patch }));
     setMsg(null);
   };
 
@@ -269,16 +308,15 @@ export function CompactEditor({
   const shown = showAll ? media : media.slice(0, 4);
 
   const save = (live: boolean) => {
-    if (!anyPost && !s.postId) return setMsg({ error: "Pick a post or reel, or choose any post or reel." });
-    const keywords = anyWord ? [] : keywordText.split(",").map((k) => k.trim()).filter(Boolean);
-    if (!anyWord && keywords.length === 0) return setMsg({ error: "Add a keyword, or choose any word." });
-    if (s.link.buttons.some((b) => !/^https?:\/\/\S+\.\S+/.test(b.url.trim()))) return setMsg({ error: "Each link needs a full web address, starting with https://" });
+    const built = draftPayload(s, name, live);
+    if ("error" in built) return setMsg({ error: built.error });
     start(async () => {
-      const res = await saveCompact(flowId, { ...s, name, postId: anyPost ? null : s.postId, keywords, live });
+      const res = await saveCompact(flowId, built.input);
       if (res.error) return setMsg({ error: res.error });
-      setS((p) => ({ ...p, live, triggerId: res.triggerId ?? p.triggerId }));
+      const next = { ...s, live, triggerId: res.triggerId ?? s.triggerId };
+      setDraft(() => next);
       setMsg({ ok: live ? "Live. It replies to new comments from now on." : "Saved." });
-      onSaved();
+      onSaved(next);
       router.refresh();
     });
   };
@@ -288,7 +326,7 @@ export function CompactEditor({
       <div className="flex w-[520px] shrink-0 flex-col gap-10 overflow-y-auto border-r px-9 py-8">
         <div onFocus={() => setTab("post")} onClick={() => setTab("post")}>
           <Section title="When someone comments on">
-            <Radio checked={!anyPost} onSelect={() => { setAnyPost(false); setTab("post"); if (!s.postId && media[0]) set({ postId: media[0].id }); }} label="a specific post or reel">
+            <Radio checked={!anyPost} onSelect={() => { setTab("post"); set({ anyPost: false, ...(!s.postId && media[0] ? { postId: media[0].id } : {}) }); }} label="a specific post or reel">
               {mediaError ? (
                 <p className="text-sm text-red-600">Couldn&apos;t load your posts ({mediaError}).</p>
               ) : media.length === 0 ? (
@@ -310,33 +348,32 @@ export function CompactEditor({
                 </>
               )}
             </Radio>
-            <Radio checked={anyPost} onSelect={() => setAnyPost(true)} label="any post or reel" />
+            <Radio checked={anyPost} onSelect={() => set({ anyPost: true })} label="any post or reel" />
           </Section>
         </div>
 
         <div onFocus={() => setTab("comments")} onClick={() => setTab("comments")}>
           <Section title="And this comment has">
-            <Radio checked={!anyWord} onSelect={() => setAnyWord(false)} label="a specific word or words">
+            <Radio checked={!anyWord} onSelect={() => set({ anyWord: false })} label="a specific word or words">
               <input
                 className={field}
                 placeholder="Enter a word or multiple"
                 value={keywordText}
                 onChange={(e) => {
-                  setKeywordText(e.target.value);
-                  set({ keywords: e.target.value.split(",").map((k) => k.trim()).filter(Boolean) });
+                  set({ keywordText: e.target.value, keywords: e.target.value.split(",").map((k) => k.trim()).filter(Boolean) });
                 }}
               />
               <p className="mt-2 text-sm text-zinc-500">Use commas to separate words</p>
               <div className="mt-2 flex items-center gap-2 text-[15px] text-zinc-600">
                 For example:
                 {["Price", "Link", "Shop"].map((w) => (
-                  <button key={w} type="button" onClick={() => { setKeywordText(w); set({ keywords: [w] }); }} className="rounded-full border border-[#bfd3fb] bg-[#e8f0fe] px-3 py-1 text-[#3b5bdb]">
+                  <button key={w} type="button" onClick={() => set({ keywordText: w, keywords: [w] })} className="rounded-full border border-[#bfd3fb] bg-[#e8f0fe] px-3 py-1 text-[#3b5bdb]">
                     {w}
                   </button>
                 ))}
               </div>
             </Radio>
-            <Radio checked={anyWord} onSelect={() => setAnyWord(true)} label="any word" />
+            <Radio checked={anyWord} onSelect={() => set({ anyWord: true })} label="any word" />
             <Block>
               <div className="flex items-center justify-between gap-3 text-[15px] text-zinc-800">
                 reply to their comments under the post

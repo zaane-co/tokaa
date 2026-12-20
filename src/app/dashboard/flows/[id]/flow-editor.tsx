@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { ArrowDown, ArrowUp, LayoutGrid, List, Plus, Trash2, Wand2, X } from "lucide-react";
-import { saveFlow } from "@/app/dashboard/actions";
+import { saveCompact, saveFlow } from "@/app/dashboard/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/native";
@@ -11,7 +11,7 @@ import type { StepType } from "@/lib/supabase/types";
 import type { EditorStep } from "@/app/dashboard/actions";
 import { DEFAULTS, STEP_LABELS, StepFields } from "./step-fields";
 import { FlowCanvas, ICONS, autoLayout, type CanvasStep, type TriggerInfo } from "./flow-canvas";
-import { CompactEditor, fitsCompact, type Account } from "./compact-editor";
+import { CompactEditor, draftPayload, draftSteps, draftWithSteps, fitsCompact, makeDraft, type Account, type Draft } from "./compact-editor";
 import type { IgMedia } from "@/lib/meta/media";
 import type { Trigger } from "@/lib/supabase/types";
 
@@ -46,10 +46,16 @@ export function FlowEditor({
   const [view, setView] = useState<"canvas" | "list">(() =>
     !hasOtherTriggers && fitsCompact(initialSteps.map((st) => ({ ...st, id: st.id ?? "" }))) ? "list" : "canvas",
   );
-  // A compact save changes steps on the server; reload before showing nodes.
-  const [stale, setStale] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [status, setStatus] = useState<{ error: string | null; saved?: boolean; dirty?: boolean }>({ error: null });
+  // The compact form's state lives here, so switching views never loses it.
+  const [draft, setDraftState] = useState<Draft>(() => makeDraft(initialName, initialSteps.map((st) => ({ ...st, id: st.id ?? "" })), commentTrigger));
+  const [draftTouched, setDraftTouched] = useState(false);
+  const setDraft = useCallback((fn: (d: Draft) => Draft) => {
+    setDraftState(fn);
+    setDraftTouched(true);
+    setStatus({ error: null, dirty: true });
+  }, []);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   const edit = (fn: (s: CanvasStep[]) => CanvasStep[]) => {
@@ -95,8 +101,53 @@ export function FlowEditor({
     setStatus({ error: null, dirty: true });
   }, []);
 
+  // Ask before leaving with unsaved work.
+  useEffect(() => {
+    if (!status.dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [status.dirty]);
+
+  const compactOk = !hasOtherTriggers && fitsCompact(steps);
+
+  // The node view's trigger card reflects the compact form, saved or not.
+  const canvasTriggers: TriggerInfo[] =
+    draftTouched && compactOk
+      ? [
+          ...triggers.filter((t) => t.type !== "comment_keyword"),
+          {
+            id: draft.triggerId ?? "",
+            name: null,
+            type: "comment_keyword",
+            keywords: draft.anyWord ? [] : draft.keywordText.split(",").map((k) => k.trim()).filter(Boolean),
+            is_active: draft.live,
+            unsaved: status.dirty,
+          },
+        ]
+      : triggers;
+
+  const switchView = (v: "canvas" | "list") => {
+    if (v === view) return;
+    if (v === "canvas" && compactOk) {
+      // Show the compact work as nodes, keeping positions of steps already placed.
+      setSteps((prev) => draftSteps(draft).map((st) => ({ ...st, pos: prev.find((p) => p.id === st.id)?.pos ?? null })));
+    } else if (v === "list" && compactOk) {
+      setDraftState((d) => draftWithSteps(d, steps));
+    }
+    setView(v);
+  };
+
   const save = () =>
     start(async () => {
+      // A comment automation also saves its trigger (post, keywords, replies).
+      if (compactOk && (draftTouched || commentTrigger)) {
+        const built = draftPayload(draftWithSteps(draft, steps), name, draft.live);
+        if ("error" in built) return setStatus({ error: built.error, dirty: true });
+        const res = await saveCompact(flowId, built.input);
+        if (!res.error) setDraftState((d) => ({ ...d, triggerId: res.triggerId ?? d.triggerId }));
+        return setStatus({ error: res.error, saved: !res.error });
+      }
       const res = await saveFlow(flowId, name, steps);
       setStatus({ error: res.error, saved: !res.error });
     });
@@ -114,7 +165,7 @@ export function FlowEditor({
               <button
                 key={v}
                 type="button"
-                onClick={() => (v === "canvas" && stale ? window.location.reload() : setView(v))}
+                onClick={() => switchView(v)}
                 className={cn("flex items-center gap-1.5 rounded-md px-3 py-1 text-sm", view === v ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}
               >
                 <Icon className="size-4" /> {label}
@@ -161,7 +212,7 @@ export function FlowEditor({
             <FlowCanvas
               flowId={flowId}
               steps={steps}
-              triggers={triggers}
+              triggers={canvasTriggers}
               selectedId={selectedId}
               onSelect={setSelectedId}
               onInsertAfter={insertAfter}
@@ -185,16 +236,19 @@ export function FlowEditor({
             </aside>
           )}
         </div>
-      ) : fitsCompact(steps) && !hasOtherTriggers ? (
+      ) : compactOk ? (
         <CompactEditor
           flowId={flowId}
           name={name}
-          steps={steps}
-          trigger={commentTrigger}
+          draft={draft}
+          setDraft={setDraft}
           media={media}
           mediaError={mediaError}
           account={account}
-          onSaved={() => { setStale(true); setStatus({ error: null }); }}
+          onSaved={(d) => {
+            setSteps((prev) => draftSteps(d).map((st) => ({ ...st, pos: prev.find((p) => p.id === st.id)?.pos ?? null })));
+            setStatus({ error: null });
+          }}
         />
       ) : (
         <div className="rounded-2xl border bg-[#f3f3f3] p-10 text-center">
@@ -202,7 +256,7 @@ export function FlowEditor({
           <p className="mt-1 text-sm text-muted-foreground">
             Compact covers comment automations: an opening DM, then a DM with links. This one has other steps or triggers, so edit it in Node view.
           </p>
-          <Button className="mt-4" onClick={() => setView("canvas")}>Open Node view</Button>
+          <Button className="mt-4" onClick={() => switchView("canvas")}>Open Node view</Button>
         </div>
       )}
     </div>
