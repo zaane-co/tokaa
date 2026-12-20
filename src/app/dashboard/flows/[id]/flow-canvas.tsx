@@ -322,7 +322,7 @@ function ZoomPill() {
   const { zoomIn, zoomOut, fitView } = useReactFlow();
   const b = "flex size-9 items-center justify-center rounded-xl text-zinc-300 hover:bg-[#1c2230] hover:text-white";
   return (
-    <div className="absolute top-4 right-4 z-10 flex gap-1 rounded-2xl border border-[#232a36] bg-[#11151d] p-1">
+    <div className="absolute right-4 bottom-5 z-10 flex gap-1 rounded-2xl border border-[#232a36] bg-[#11151d] p-1">
       <button type="button" className={b} onClick={() => zoomOut()} aria-label="Zoom out"><Minus className="size-4" /></button>
       <button type="button" className={b} onClick={() => zoomIn()} aria-label="Zoom in"><Plus className="size-4" /></button>
       <button type="button" className={b} onClick={() => fitView({ padding: 0.2 })} aria-label="Fit to screen"><Maximize2 className="size-4" /></button>

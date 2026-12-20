@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { ArrowDown, ArrowUp, LayoutGrid, List, Plus, Trash2, Wand2, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, LayoutGrid, List, Plus, Trash2, Wand2, X } from "lucide-react";
 import { attachTrigger, removeTrigger, saveCompact, saveFlow } from "@/app/dashboard/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,16 @@ import { mediaThumb } from "@/lib/meta/thumb";
 import type { Trigger } from "@/lib/supabase/types";
 
 const newId = () => crypto.randomUUID();
+
+/** What each step in the bottom bar does, shown on hover. */
+const STEP_HELP: Record<StepType, string> = {
+  message: "Send a DM. Can include quick reply chips.",
+  buttons: "A DM with buttons: open a link or continue the chat.",
+  follow_gate: "Ask them to follow you before they get the next DM.",
+  delay: "Wait a while before the next step.",
+  add_tag: "Label this person in Contacts, like \"lead\".",
+  capture_input: "Ask a question and save their answer, like an email.",
+};
 
 export function FlowEditor({
   flowId,
@@ -215,56 +225,99 @@ export function FlowEditor({
   const selectedIndex = steps.findIndex((s) => s.id === selectedId);
   const selected = selectedIndex >= 0 ? steps[selectedIndex] : null;
 
+  const viewToggle = (dark: boolean) => (
+    <div className={cn("flex rounded-lg border p-0.5", dark && "border-[#262d3a] bg-[#0b0e14]")}>
+      {([["canvas", "Node", LayoutGrid], ["list", "Compact", List]] as const).map(([v, label, Icon]) => (
+        <button
+          key={v}
+          type="button"
+          onClick={() => switchView(v)}
+          className={cn(
+            "flex items-center gap-1.5 rounded-md px-3 py-1 text-sm",
+            view === v ? (dark ? "bg-[#3b82f6] text-white" : "bg-foreground text-background") : dark ? "text-zinc-400 hover:text-white" : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          <Icon className="size-4" /> {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  // Back to the list, saving first so nothing is lost.
+  const goBack = () =>
+    start(async () => {
+      if (status.dirty && !(await persist())) return;
+      leaving.current = true;
+      window.location.href = "/dashboard/flows";
+    });
+
   return (
     <div className="flex flex-col gap-4">
+      {view === "list" && (
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Automation name"><Input value={name} onChange={(e) => { setName(e.target.value); setStatus({ error: null, dirty: true }); }} className="w-72" /></Field>
-          <div className="flex rounded-lg border p-0.5">
-            {([["canvas", "Node", LayoutGrid], ["list", "Compact", List]] as const).map(([v, label, Icon]) => (
-              <button
-                key={v}
-                type="button"
-                onClick={() => switchView(v)}
-                className={cn("flex items-center gap-1.5 rounded-md px-3 py-1 text-sm", view === v ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}
-              >
-                <Icon className="size-4" /> {label}
-              </button>
-            ))}
-          </div>
-          {view === "canvas" && steps.some((s) => s.pos) && (
-            <Button variant="outline" onClick={() => edit((s) => s.map((st) => ({ ...st, pos: null })))}>
-              <Wand2 /> Tidy up
-            </Button>
-          )}
+          {viewToggle(false)}
         </div>
         <div className="flex items-center gap-2">
           {status.error && <span className="text-sm text-red-600">{status.error}</span>}
           {status.saved && !pending && <span className="text-sm text-emerald-600">Saved</span>}
           {status.dirty && !pending && <span className="text-sm text-muted-foreground">Unsaved changes</span>}
           <form action={onDelete}><Button variant="outline" type="submit">Delete</Button></form>
-          {view === "canvas" && <Button onClick={save} disabled={pending}>{pending ? "Saving..." : "Save"}</Button>}
         </div>
       </div>
+      )}
 
       {view === "canvas" ? (
-        <div className="dark flex h-[calc(100vh-230px)] min-h-[520px] overflow-hidden rounded-2xl border border-[#1c2230] bg-[#0b0e14] text-foreground">
+        <div className="dark fixed inset-0 z-40 flex overflow-hidden bg-[#0b0e14] text-foreground">
           <div className="relative flex-1">
+            {/* Floating header inside the canvas. */}
+            <div className="absolute top-4 left-4 z-10 flex items-center gap-2 rounded-2xl border border-[#232a36] bg-[#11151d] p-1.5 shadow-2xl">
+              <button type="button" onClick={goBack} aria-label="Back to automations" title="Back to automations" className="flex size-9 items-center justify-center rounded-xl text-zinc-300 hover:bg-[#1c2230] hover:text-white">
+                <ArrowLeft className="size-4" />
+              </button>
+              <input
+                value={name}
+                aria-label="Automation name"
+                onChange={(e) => { setName(e.target.value); setStatus({ error: null, dirty: true }); }}
+                className="h-9 w-60 rounded-lg border border-[#262d3a] bg-[#0b0e14] px-3 text-sm text-zinc-100 outline-none focus:border-[#3b82f6]"
+              />
+              {viewToggle(true)}
+              {steps.some((s) => s.pos) && (
+                <button type="button" onClick={() => edit((s) => s.map((st) => ({ ...st, pos: null })))} className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm text-zinc-300 hover:bg-[#1c2230] hover:text-white">
+                  <Wand2 className="size-4" /> Tidy up
+                </button>
+              )}
+            </div>
+            <div className="absolute top-4 right-4 z-10 flex items-center gap-2 rounded-2xl border border-[#232a36] bg-[#11151d] p-1.5 shadow-2xl">
+              {status.error && <span className="max-w-sm px-2 text-sm text-red-400">{status.error}</span>}
+              {status.saved && !pending && <span className="px-2 text-sm text-emerald-400">Saved</span>}
+              {status.dirty && !pending && <span className="px-2 text-sm text-zinc-400">Unsaved changes</span>}
+              <form action={onDelete}>
+                <button type="submit" className="h-9 rounded-lg px-3 text-sm text-zinc-300 hover:bg-[#1c2230] hover:text-white">Delete</button>
+              </form>
+              <button type="button" onClick={save} disabled={pending} className="h-9 rounded-lg bg-[#3b82f6] px-4 text-sm font-medium text-white hover:bg-[#2563eb]">
+                {pending ? "Saving..." : "Save"}
+              </button>
+            </div>
             {/* Floating step bar, like the reference's bottom toolbar: adds a step at the end. */}
             <div className="absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-2xl border border-[#232a36] bg-[#11151d] p-1.5 shadow-2xl">
-              <span className="flex size-10 items-center justify-center rounded-xl bg-[#3b82f6] text-white"><Plus className="size-5" /></span>
+              <span className="flex h-10 items-center gap-1.5 rounded-xl bg-[#3b82f6] px-3 text-sm font-medium text-white"><Plus className="size-4" /> Add step</span>
               {(Object.keys(STEP_LABELS) as StepType[]).map((t) => {
                 const Icon = ICONS[t];
                 return (
                   <button
                     key={t}
                     type="button"
-                    title={`Add ${STEP_LABELS[t]}`}
                     aria-label={`Add ${STEP_LABELS[t]}`}
                     onClick={() => insertAfter(steps.length - 1, t)}
-                    className="flex size-10 items-center justify-center rounded-xl text-zinc-400 hover:bg-[#1c2230] hover:text-white"
+                    className="group relative flex size-10 items-center justify-center rounded-xl text-zinc-400 hover:bg-[#1c2230] hover:text-white"
                   >
                     <Icon className="size-[18px]" />
+                    <span className="pointer-events-none absolute bottom-full mb-3 hidden w-56 flex-col rounded-xl border border-[#262d3a] bg-[#11151d] px-3 py-2 text-left shadow-xl group-hover:flex">
+                      <span className="text-sm text-zinc-100">{STEP_LABELS[t]}</span>
+                      <span className="text-xs text-zinc-400">{STEP_HELP[t]}</span>
+                    </span>
                   </button>
                 );
               })}
