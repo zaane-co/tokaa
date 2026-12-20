@@ -1,83 +1,102 @@
 import "server-only";
 import { metaEnv } from "@/lib/env";
-import { graph } from "@/lib/meta/client";
-import { WEBHOOK_FIELDS } from "@/lib/meta/config";
+import { graph, MetaApiError } from "@/lib/meta/client";
+import { GRAPH_API_VERSION, WEBHOOK_FIELDS } from "@/lib/meta/config";
 
 /**
- * Instagram Login (Business Login for Instagram). Endpoints checked against
- * Meta's docs on 2026-12-19.
+ * Instagram API with Unified login (Facebook Login for Business with a
+ * configuration that issues a system-user access token). New Meta apps can no
+ * longer use "API setup with Instagram login". The login URL shape matches the
+ * one Meta's dashboard generates for the configuration (checked 2026-12-20).
  */
-export const SCOPES = [
-  "instagram_business_basic",
-  "instagram_business_manage_messages",
-  "instagram_business_manage_comments",
-] as const;
-
 export function authorizeUrl(state: string): string {
   const env = metaEnv();
-  const url = new URL("https://www.instagram.com/oauth/authorize");
+  const url = new URL("https://www.facebook.com/dialog/oauth");
   url.searchParams.set("client_id", env.META_APP_ID);
+  url.searchParams.set("config_id", env.META_CONFIG_ID);
   url.searchParams.set("redirect_uri", env.META_REDIRECT_URI);
   url.searchParams.set("response_type", "code");
-  url.searchParams.set("scope", SCOPES.join(","));
+  url.searchParams.set("override_default_response_type", "true");
   url.searchParams.set("state", state);
   return url.toString();
 }
 
-/** Code (valid 1 hour, single use) to short-lived token. */
-export async function exchangeCode(code: string): Promise<{ accessToken: string; userId: string }> {
+/** Code (single use) to a system-user access token. It does not expire by default. */
+export async function exchangeCode(code: string): Promise<{ accessToken: string; expiresAt: Date | null }> {
   const env = metaEnv();
-  type Row = { access_token: string; user_id: string | number };
-  const res = await graph<{ data?: Row[] } & Partial<Row>>("", {
-    url: "https://api.instagram.com/oauth/access_token",
-    method: "POST",
-    retries: 0, // the code is single use
-    form: {
+  const res = await graph<{ access_token?: string; expires_in?: number }>("/oauth/access_token", {
+    retries: 0,
+    query: {
       client_id: env.META_APP_ID,
       client_secret: env.META_APP_SECRET,
-      grant_type: "authorization_code",
       redirect_uri: env.META_REDIRECT_URI,
       code: code.replace(/#_$/, ""),
     },
   });
-  const row = res.data?.[0] ?? (res as Row);
-  if (!row?.access_token) throw new Error("Instagram did not return an access token");
-  return { accessToken: row.access_token, userId: String(row.user_id) };
+  if (!res.access_token) throw new Error("Meta did not return an access token");
+  return {
+    accessToken: res.access_token,
+    expiresAt: res.expires_in ? new Date(Date.now() + res.expires_in * 1000) : null,
+  };
 }
 
-/** Short-lived to long-lived token (about 60 days). */
-export async function toLongLived(shortToken: string): Promise<{ accessToken: string; expiresAt: Date }> {
-  const res = await graph<{ access_token: string; expires_in: number }>("", {
-    url: "https://graph.instagram.com/access_token",
-    query: { grant_type: "ig_exchange_token", client_secret: metaEnv().META_APP_SECRET, access_token: shortToken },
+export type IgAccount = { id: string; username?: string; name?: string; profile_picture_url?: string };
+const IG_FIELDS = "id,username,name,profile_picture_url";
+
+/**
+ * The Instagram accounts the person shared during login. Meta's docs do not
+ * name one endpoint for this with a system-user token, so try the Page route
+ * first, then the business portfolio routes.
+ */
+export async function listInstagramAccounts(token: string): Promise<{ accounts: IgAccount[]; tried: string[] }> {
+  const found = new Map<string, IgAccount>();
+  const tried: string[] = [];
+  const attempt = async (label: string, fn: () => Promise<IgAccount[]>) => {
+    try {
+      const list = await fn();
+      tried.push(`${label}: ${list.length}`);
+      for (const a of list) if (a?.id) found.set(String(a.id), { ...a, id: String(a.id) });
+    } catch (err) {
+      tried.push(`${label}: ${err instanceof MetaApiError ? err.describe() : "failed"}`);
+    }
+  };
+
+  await attempt("pages", async () => {
+    const r = await graph<{ data: { instagram_business_account?: IgAccount }[] }>("/me/accounts", {
+      token,
+      query: { fields: `instagram_business_account{${IG_FIELDS}}` },
+    });
+    return r.data.map((p) => p.instagram_business_account).filter((a): a is IgAccount => !!a);
   });
-  return { accessToken: res.access_token, expiresAt: new Date(Date.now() + res.expires_in * 1000) };
+
+  if (found.size === 0) {
+    let businessId: string | undefined;
+    await attempt("business", async () => {
+      const me = await graph<{ client_business_id?: string }>("/me", { token, query: { fields: "client_business_id" } });
+      businessId = me.client_business_id;
+      return [];
+    });
+    if (businessId) {
+      for (const edge of ["owned_instagram_accounts", "instagram_accounts"]) {
+        await attempt(edge, async () => {
+          const r = await graph<{ data: IgAccount[] }>(`/${businessId}/${edge}`, { token, query: { fields: IG_FIELDS } });
+          return r.data;
+        });
+        if (found.size) break;
+      }
+    }
+  }
+  return { accounts: [...found.values()], tried };
 }
 
-/** Refresh a long-lived token (must be at least 24 hours old and unexpired). */
-export async function refreshLongLived(token: string): Promise<{ accessToken: string; expiresAt: Date }> {
-  const res = await graph<{ access_token: string; expires_in: number }>("", {
-    url: "https://graph.instagram.com/refresh_access_token",
-    query: { grant_type: "ig_refresh_token", access_token: token },
-  });
-  return { accessToken: res.access_token, expiresAt: new Date(Date.now() + res.expires_in * 1000) };
+/** Cheap token check: fails if the token was revoked. */
+export function checkToken(token: string) {
+  return graph<{ id: string }>("/me", { token, query: { fields: "id" } });
 }
 
-export type IgMe = {
-  user_id: string | number; // matches webhook entry.id
-  username?: string;
-  name?: string;
-  profile_picture_url?: string;
-  account_type?: string;
-};
-
-export function getMe(token: string): Promise<IgMe> {
-  return graph<IgMe>("/me", { token, query: { fields: "user_id,username,name,profile_picture_url,account_type" } });
-}
-
-/** Subscribe this account to the app's webhook fields. */
-export function subscribeWebhooks(token: string): Promise<{ success: boolean }> {
-  return graph<{ success: boolean }>("/me/subscribed_apps", {
+/** Subscribe one Instagram account to the app's webhook fields. */
+export function subscribeWebhooks(token: string, igAccountId: string): Promise<{ success: boolean }> {
+  return graph<{ success: boolean }>(`/${igAccountId}/subscribed_apps`, {
     method: "POST",
     token,
     query: { subscribed_fields: WEBHOOK_FIELDS.join(",") },

@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import "server-only";
 import { GRAPH_BASE_URL } from "@/lib/meta/config";
 
@@ -28,13 +29,13 @@ type Options = {
   query?: Record<string, string>;
   json?: unknown;
   form?: Record<string, string>;
-  /** Full URL for hosts other than graph.instagram.com/<version>. */
+  /** Full URL for hosts other than the Graph base URL. */
   url?: string;
   retries?: number;
 };
 
 /**
- * Calls the Instagram Graph API. Tokens go in the Authorization header (or a
+ * Calls the Graph API. Tokens go in the Authorization header (or a
  * query param where Meta requires it) and are never part of an error message.
  */
 export async function graph<T>(path: string, opts: Options = {}): Promise<T> {
@@ -42,7 +43,12 @@ export async function graph<T>(path: string, opts: Options = {}): Promise<T> {
   for (const [k, v] of Object.entries(opts.query ?? {})) url.searchParams.set(k, v);
 
   const headers: Record<string, string> = {};
-  if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
+  if (opts.token) {
+    headers.Authorization = `Bearer ${opts.token}`;
+    // appsecret_proof proves the call comes from this server (Meta: "Securing requests").
+    const secret = process.env.META_APP_SECRET?.trim();
+    if (secret && !opts.url) url.searchParams.set("appsecret_proof", createHmac("sha256", secret).update(opts.token).digest("hex"));
+  }
   let body: string | URLSearchParams | undefined;
   if (opts.json !== undefined) {
     headers["Content-Type"] = "application/json";

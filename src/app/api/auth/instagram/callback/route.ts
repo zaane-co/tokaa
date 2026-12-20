@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { currentUser } from "@/lib/supabase/server";
-import { exchangeCode, getMe, subscribeWebhooks, toLongLived } from "@/lib/meta/oauth";
+import { exchangeCode, listInstagramAccounts, subscribeWebhooks } from "@/lib/meta/oauth";
 import { encryptSecret } from "@/lib/security/crypto";
 import { safeEqual } from "@/lib/security/signature";
 import { db } from "@/lib/supabase/admin";
@@ -9,8 +9,9 @@ import { MetaApiError } from "@/lib/meta/client";
 import { errorMessage, log } from "@/lib/logger";
 
 /**
- * Instagram redirects here with ?code=. Exchange it for a long-lived token,
- * read the account, store it encrypted, subscribe it to webhooks.
+ * Meta redirects here with ?code= after Facebook Login for Business. Exchange
+ * it for a system-user token, store every shared Instagram account with it
+ * (encrypted) and subscribe each one to webhooks.
  */
 export async function GET(request: NextRequest) {
   const back = (q: string) => NextResponse.redirect(new URL(`/dashboard/accounts?${q}`, request.url));
@@ -26,43 +27,49 @@ export async function GET(request: NextRequest) {
   if (!code || !expected || !safeEqual(state, expected)) return back("error=Login+expired%2C+please+try+again");
 
   try {
-    const short = await exchangeCode(code);
-    const long = await toLongLived(short.accessToken);
-    const me = await getMe(long.accessToken);
-    const igId = String(me.user_id ?? short.userId);
-
-    const { data: account, error } = await db()
-      .from("connected_accounts")
-      .upsert(
-        {
-          instagram_account_id: igId,
-          username: me.username ?? null,
-          name: me.name ?? null,
-          profile_picture_url: me.profile_picture_url ?? null,
-          access_token: encryptSecret(long.accessToken),
-          token_expires_at: long.expiresAt.toISOString(),
-          token_refreshed_at: new Date().toISOString(),
-          owner_user_id: user.id,
-          status: "active",
-          status_detail: null,
-        },
-        { onConflict: "instagram_account_id" },
-      )
-      .select("id")
-      .single();
-    if (error) throw new Error(error.message);
-
-    let note = "connected=1";
-    try {
-      await subscribeWebhooks(long.accessToken);
-    } catch (err) {
-      const msg = err instanceof MetaApiError ? err.describe() : errorMessage(err);
-      await db().from("connected_accounts").update({ status_detail: `Webhook subscription failed: ${msg}` }).eq("id", account.id);
-      note = "connected=1&warn=webhooks";
+    const token = await exchangeCode(code);
+    const { accounts, tried } = await listInstagramAccounts(token.accessToken);
+    if (accounts.length === 0) {
+      log.warn("no instagram accounts shared", { tried: tried.join("; ") });
+      return back(`error=${encodeURIComponent(`No Instagram account was shared. Pick one during login. (${tried.join("; ")})`)}`);
     }
 
-    const res = back(note);
-    res.cookies.set(ACCOUNT_COOKIE, account.id, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
+    let firstId: string | null = null;
+    let webhookFailed = false;
+    for (const ig of accounts) {
+      const { data: account, error } = await db()
+        .from("connected_accounts")
+        .upsert(
+          {
+            instagram_account_id: ig.id,
+            username: ig.username ?? null,
+            name: ig.name ?? null,
+            profile_picture_url: ig.profile_picture_url ?? null,
+            access_token: encryptSecret(token.accessToken),
+            token_expires_at: token.expiresAt?.toISOString() ?? null,
+            token_refreshed_at: new Date().toISOString(),
+            owner_user_id: user.id,
+            status: "active",
+            status_detail: null,
+          },
+          { onConflict: "instagram_account_id" },
+        )
+        .select("id")
+        .single();
+      if (error) throw new Error(error.message);
+      firstId ??= account.id;
+
+      try {
+        await subscribeWebhooks(token.accessToken, ig.id);
+      } catch (err) {
+        const msg = err instanceof MetaApiError ? err.describe() : errorMessage(err);
+        await db().from("connected_accounts").update({ status_detail: `Webhook subscription failed: ${msg}` }).eq("id", account.id);
+        webhookFailed = true;
+      }
+    }
+
+    const res = back(webhookFailed ? "connected=1&warn=webhooks" : "connected=1");
+    if (firstId) res.cookies.set(ACCOUNT_COOKIE, firstId, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
     res.cookies.delete("ig_oauth_state");
     return res;
   } catch (err) {

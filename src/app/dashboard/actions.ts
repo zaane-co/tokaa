@@ -43,7 +43,7 @@ export async function resubscribeAccount(accountId: string) {
   const { data: account } = await db().from("connected_accounts").select("*").eq("id", accountId).single();
   if (!account) return;
   try {
-    await subscribeWebhooks(accountToken(account));
+    await subscribeWebhooks(accountToken(account), account.instagram_account_id);
     await db().from("connected_accounts").update({ status_detail: null }).eq("id", accountId);
   } catch (err) {
     const msg = err instanceof MetaApiError ? err.describe() : errorMessage(err);

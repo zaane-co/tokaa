@@ -24,6 +24,8 @@ const metaSchema = z.object({
   META_APP_SECRET_ALT: z.string().trim().optional(),
   META_WEBHOOK_VERIFY_TOKEN: nonEmpty,
   META_REDIRECT_URI: z.url(),
+  // Facebook Login for Business configuration ("Instagram API (Unified Login)").
+  META_CONFIG_ID: nonEmpty,
 });
 
 const securitySchema = z.object({
