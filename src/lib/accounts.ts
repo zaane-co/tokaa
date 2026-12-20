@@ -14,7 +14,7 @@ export function accountToken(account: ConnectedAccount): string {
 export async function listAccounts() {
   const { data, error } = await db()
     .from("connected_accounts")
-    .select("id, instagram_account_id, username, name, profile_picture_url, status, status_detail, token_expires_at, token_refreshed_at, created_at")
+    .select("id, instagram_account_id, username, name, profile_picture_url, status, status_detail, token_expires_at, token_refreshed_at, created_at, account_for")
     .order("created_at");
   if (error) throw new Error(error.message);
   return data;

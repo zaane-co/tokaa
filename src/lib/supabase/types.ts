@@ -29,6 +29,7 @@ export type ConnectedAccount = {
   profile_picture_url: string | null;
   status: "active" | "token_error" | "disconnected";
   status_detail: string | null;
+  account_for: "own" | "client" | "employer" | null;
   token_refreshed_at: string | null;
   fallback_enabled: boolean;
   fallback_message: string | null;

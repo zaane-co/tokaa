@@ -68,7 +68,8 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const res = back(webhookFailed ? "connected=1&warn=webhooks" : "connected=1");
+    // First stop after connecting: the short setup (who it is for, message access).
+    const res = NextResponse.redirect(new URL(`/setup/${firstId}${webhookFailed ? "?warn=webhooks" : ""}`, request.url));
     if (firstId) res.cookies.set(ACCOUNT_COOKIE, firstId, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
     res.cookies.delete("ig_oauth_state");
     return res;

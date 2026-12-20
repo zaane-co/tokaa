@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { listAccounts } from "@/lib/accounts";
 import { disconnectAccount, reactivateAccount, refreshAccountToken, resubscribeAccount } from "@/app/dashboard/actions";
 import { PageHeader } from "@/components/dashboard/no-account";
@@ -47,7 +48,15 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
                   )}
                   <div className="flex-1">
                     <p className="font-medium">@{a.username ?? "unknown"}</p>
-                    <p className="text-xs text-muted-foreground">{a.name ?? `IG ID ${a.instagram_account_id}`}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {a.name ?? `IG ID ${a.instagram_account_id}`}
+                      {" · "}
+                      {a.account_for ? (
+                        { own: "Your business", client: "Client", employer: "Employer" }[a.account_for]
+                      ) : (
+                        <Link href={`/setup/${a.id}`} className="underline">Finish setup</Link>
+                      )}
+                    </p>
                   </div>
                   <Badge tone={a.status === "active" ? "green" : a.status === "token_error" ? "amber" : "neutral"}>
                     {a.status === "active" ? "Active" : a.status === "token_error" ? "Token error" : "Disconnected"}
