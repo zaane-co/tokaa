@@ -61,7 +61,30 @@ export async function listInstagramAccounts(token: string): Promise<{ accounts: 
     }
   };
 
-  await attempt("pages", async () => {
+  // Meta's debug_token lists the asset IDs granted per permission
+  // (granular_scopes.target_ids), which is how Facebook Login for Business
+  // reports the assets picked during login. Needs no extra permission.
+  await attempt("granted", async () => {
+    const env = metaEnv();
+    const r = await graph<{ data: { granular_scopes?: { scope: string; target_ids?: string[] }[] } }>("/debug_token", {
+      query: { input_token: token, access_token: `${env.META_APP_ID}|${env.META_APP_SECRET}` },
+    });
+    const ids = new Set<string>();
+    for (const g of r.data.granular_scopes ?? []) {
+      if (g.scope.startsWith("instagram")) for (const id of g.target_ids ?? []) ids.add(String(id));
+    }
+    const list: IgAccount[] = [];
+    for (const id of ids) {
+      try {
+        list.push(await graph<IgAccount>(`/${id}`, { token, query: { fields: IG_FIELDS } }));
+      } catch {
+        list.push({ id });
+      }
+    }
+    return list;
+  });
+
+  if (found.size === 0) await attempt("pages", async () => {
     const r = await graph<{ data: { instagram_business_account?: IgAccount }[] }>("/me/accounts", {
       token,
       query: { fields: `instagram_business_account{${IG_FIELDS}}` },
