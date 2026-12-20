@@ -4,12 +4,12 @@ const norm = (s: string) => s.toLowerCase().normalize("NFKC").replace(/\s+/g, " 
 
 /**
  * Keyword match. "exact": the whole message equals a keyword. "contains": a
- * keyword appears as a whole word or phrase. With no keywords, only story
- * triggers match everything.
+ * keyword appears as a whole word or phrase. With no keywords, story and
+ * comment triggers match everything ("any word" in the compact editor).
  */
 export function matchesKeywords(trigger: Pick<Trigger, "keywords" | "match_type" | "type">, text: string): boolean {
   const keywords = trigger.keywords.map(norm).filter(Boolean);
-  if (keywords.length === 0) return trigger.type === "story_reply" || trigger.type === "story_mention";
+  if (keywords.length === 0) return trigger.type === "story_reply" || trigger.type === "story_mention" || trigger.type === "comment_keyword";
   const t = norm(text);
   if (!t) return false;
   return keywords.some((k) => {

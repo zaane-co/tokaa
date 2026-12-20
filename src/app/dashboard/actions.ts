@@ -223,3 +223,59 @@ export async function saveSettings(_prev: FormState, formData: FormData): Promis
   revalidatePath("/dashboard/settings");
   return { error: null };
 }
+
+// Compact (quick automation) editor ------------------------------------------
+
+export type CompactInput = {
+  name: string;
+  triggerId: string | null;
+  postId: string | null; // null = any post or reel
+  keywords: string[]; // empty = any word
+  replyOn: boolean;
+  replies: string[];
+  opening: { on: boolean; text: string; button: string; stepId?: string };
+  link: { text: string; buttons: { title: string; url: string }[]; stepId?: string };
+  live: boolean;
+};
+
+/**
+ * Saves the comment automation shown in the compact editor: an optional
+ * opening DM whose button leads to the DM with the link, plus its trigger.
+ */
+export async function saveCompact(flowId: string, input: CompactInput): Promise<{ error: string | null; triggerId?: string }> {
+  const account = await ctx();
+  const steps: EditorStep[] = [];
+  if (input.opening.on) {
+    steps.push({ id: input.opening.stepId, type: "buttons", content: { text: input.opening.text, buttons: [{ kind: "next", title: input.opening.button }] } });
+  }
+  const links = input.link.buttons.filter((b) => b.title.trim() || b.url.trim());
+  steps.push(
+    links.length
+      ? { id: input.link.stepId, type: "buttons", content: { text: input.link.text, buttons: links.map((b) => ({ kind: "url", title: b.title, url: b.url.trim() })) } }
+      : { id: input.link.stepId, type: "message", content: { text: input.link.text, quick_replies: [] } },
+  );
+  const saved = await saveFlow(flowId, input.name, steps);
+  if (saved.error) return { error: saved.error.replace(/^Step 1 \(buttons\)/, input.opening.on ? "Opening DM" : "DM with a link").replace(/^Step 2 \(\w+\)/, "DM with a link") };
+
+  const keywords = input.keywords.map((k) => k.trim()).filter(Boolean);
+  const row = {
+    account_id: account.id,
+    type: "comment_keyword" as const,
+    keywords,
+    match_type: "contains" as const,
+    post_id: input.postId,
+    flow_id: flowId,
+    public_replies: input.replyOn ? input.replies.map((r) => r.trim()).filter(Boolean) : [],
+    is_active: input.live,
+  };
+  if (input.triggerId) {
+    const { error } = await db().from("triggers").update(row).eq("id", input.triggerId).eq("account_id", account.id);
+    if (error) return { error: error.message };
+    revalidatePath("/dashboard/triggers");
+    return { error: null, triggerId: input.triggerId };
+  }
+  const { data, error } = await db().from("triggers").insert(row).select("id").single();
+  if (error) return { error: error.message };
+  revalidatePath("/dashboard/triggers");
+  return { error: null, triggerId: data.id };
+}

@@ -5,12 +5,15 @@ import { ArrowDown, ArrowUp, LayoutGrid, List, Plus, Trash2, Wand2, X } from "lu
 import { saveFlow } from "@/app/dashboard/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Field, Select } from "@/components/ui/native";
+import { Field } from "@/components/ui/native";
 import { cn } from "@/lib/utils";
 import type { StepType } from "@/lib/supabase/types";
 import type { EditorStep } from "@/app/dashboard/actions";
 import { DEFAULTS, STEP_LABELS, StepFields } from "./step-fields";
 import { FlowCanvas, ICONS, autoLayout, type CanvasStep, type TriggerInfo } from "./flow-canvas";
+import { CompactEditor, fitsCompact, type Account } from "./compact-editor";
+import type { IgMedia } from "@/lib/meta/media";
+import type { Trigger } from "@/lib/supabase/types";
 
 const newId = () => crypto.randomUUID();
 
@@ -19,20 +22,33 @@ export function FlowEditor({
   initialName,
   initialSteps,
   triggers,
+  commentTrigger,
+  hasOtherTriggers,
+  media,
+  mediaError,
+  account,
   onDelete,
 }: {
   flowId: string;
   initialName: string;
   initialSteps: EditorStep[];
   triggers: TriggerInfo[];
+  commentTrigger: Trigger | null;
+  hasOtherTriggers: boolean;
+  media: IgMedia[];
+  mediaError: string | null;
+  account: Account;
   onDelete: () => Promise<void>;
 }) {
   const [name, setName] = useState(initialName);
   // Every step gets an id up front (new ones too), so saving twice never duplicates.
   const [steps, setSteps] = useState<CanvasStep[]>(() => initialSteps.map((s) => ({ ...s, id: s.id ?? newId() })));
-  const [view, setView] = useState<"canvas" | "list">("canvas");
+  const [view, setView] = useState<"canvas" | "list">(() =>
+    !hasOtherTriggers && fitsCompact(initialSteps.map((st) => ({ ...st, id: st.id ?? "" }))) ? "list" : "canvas",
+  );
+  // A compact save changes steps on the server; reload before showing nodes.
+  const [stale, setStale] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [addType, setAddType] = useState<StepType>("message");
   const [status, setStatus] = useState<{ error: string | null; saved?: boolean; dirty?: boolean }>({ error: null });
   const [pending, start] = useTransition();
 
@@ -98,7 +114,7 @@ export function FlowEditor({
               <button
                 key={v}
                 type="button"
-                onClick={() => setView(v)}
+                onClick={() => (v === "canvas" && stale ? window.location.reload() : setView(v))}
                 className={cn("flex items-center gap-1.5 rounded-md px-3 py-1 text-sm", view === v ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}
               >
                 <Icon className="size-4" /> {label}
@@ -116,7 +132,7 @@ export function FlowEditor({
           {status.saved && !pending && <span className="text-sm text-emerald-600">Saved</span>}
           {status.dirty && !pending && <span className="text-sm text-muted-foreground">Unsaved changes</span>}
           <form action={onDelete}><Button variant="outline" type="submit">Delete flow</Button></form>
-          <Button onClick={save} disabled={pending}>{pending ? "Saving..." : "Save flow"}</Button>
+          {view === "canvas" && <Button onClick={save} disabled={pending}>{pending ? "Saving..." : "Save flow"}</Button>}
         </div>
       </div>
 
@@ -168,36 +184,25 @@ export function FlowEditor({
             </aside>
           )}
         </div>
+      ) : fitsCompact(steps) && !hasOtherTriggers ? (
+        <CompactEditor
+          flowId={flowId}
+          name={name}
+          steps={steps}
+          trigger={commentTrigger}
+          media={media}
+          mediaError={mediaError}
+          account={account}
+          onSaved={() => { setStale(true); setStatus({ error: null }); }}
+        />
       ) : (
-        <>
-          <p className="text-sm text-muted-foreground">
-            Steps run top to bottom and pause at buttons, follow gates, questions and delays. Text supports {"{first_name}"}, {"{name}"}, {"{username}"}, {"{email}"}.
-            For comment triggers, make the first step a Buttons step: Instagram allows one private reply per comment, and the button tap lets the flow continue.
+        <div className="rounded-2xl border bg-[#f3f3f3] p-10 text-center">
+          <p className="text-lg font-semibold">This flow has more than Compact can show</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Compact covers comment automations: an opening DM, then a DM with links. This one has other steps or triggers, so edit it in Node view.
           </p>
-          <ol className="flex flex-col gap-3">
-            {steps.map((step, i) => (
-              <li key={step.id} className="rounded-xl border p-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <span className="text-sm font-medium">{i + 1}. {STEP_LABELS[step.type]}</span>
-                  <div className="flex gap-1">
-                    <Button size="icon-sm" variant="ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up"><ArrowUp /></Button>
-                    <Button size="icon-sm" variant="ghost" disabled={i === steps.length - 1} onClick={() => move(i, 1)} aria-label="Move down"><ArrowDown /></Button>
-                    <Button size="icon-sm" variant="ghost" onClick={() => remove(step.id)} aria-label="Remove step"><Trash2 /></Button>
-                  </div>
-                </div>
-                <StepFields step={step} onChange={(p) => update(step.id, p)} />
-              </li>
-            ))}
-          </ol>
-          <div className="flex items-center gap-2">
-            <Select value={addType} onChange={(e) => setAddType(e.target.value as StepType)} className="w-48">
-              {Object.entries(STEP_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </Select>
-            <Button variant="outline" onClick={() => insertAfter(steps.length - 1, addType)}>
-              <Plus /> Add step
-            </Button>
-          </div>
-        </>
+          <Button className="mt-4" onClick={() => setView("canvas")}>Open Node view</Button>
+        </div>
       )}
     </div>
   );
