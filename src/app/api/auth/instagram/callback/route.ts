@@ -31,6 +31,21 @@ export async function GET(request: NextRequest) {
     const { accounts, tried } = await listInstagramAccounts(token.accessToken);
     if (accounts.length === 0) {
       log.warn("no instagram accounts shared", { tried: tried.join("; ") });
+      // Temporary: keep the token (encrypted, paused placeholder) so the
+      // account lookup can be investigated without repeating the login.
+      await db().from("connected_accounts").upsert(
+        {
+          instagram_account_id: "pending_lookup",
+          username: "pending_lookup",
+          name: "Lookup pending (temporary)",
+          access_token: encryptSecret(token.accessToken),
+          token_expires_at: token.expiresAt?.toISOString() ?? null,
+          owner_user_id: user.id,
+          status: "disconnected",
+          status_detail: "Temporary placeholder while the Instagram account lookup is fixed.",
+        },
+        { onConflict: "instagram_account_id" },
+      );
       return back(`error=${encodeURIComponent(`No Instagram account was shared. Pick one during login. (${tried.join("; ")})`)}`);
     }
 
