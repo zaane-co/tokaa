@@ -88,7 +88,8 @@ export async function saveTrigger(triggerId: string | null, _prev: FormState, fo
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
   const t = parsed.data;
   const keywords = t.keywords.split(",").map((k) => k.trim()).filter(Boolean);
-  if ((t.type === "comment_keyword" || t.type === "dm_keyword") && keywords.length === 0) {
+  // Comments may match any word; a DM trigger needs a keyword (welcome covers "any first DM").
+  if (t.type === "dm_keyword" && keywords.length === 0) {
     return { error: "Add at least one keyword." };
   }
   const row = {

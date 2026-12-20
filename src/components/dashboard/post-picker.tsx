@@ -22,7 +22,7 @@ export function PostPicker({ name, media, mediaError, defaultValue }: { name: st
     <div className="flex flex-col gap-2">
       <input type="hidden" name={name} value={value} />
       <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-8">
-        <button type="button" onClick={() => setValue("")} className={cn(tile, "flex aspect-[3/4] items-center justify-center bg-[#f3f3f3] p-2 text-center text-xs font-medium text-zinc-700", value === "" ? "border-[#2563eb]" : "border-transparent")}>
+        <button type="button" onClick={() => setValue("")} className={cn(tile, "flex aspect-[3/4] items-center justify-center bg-white p-2 text-center text-xs font-medium text-zinc-700", value === "" ? "border-[#2563eb]" : "border-transparent")}>
           Any post or reel
         </button>
         {shown.map((m) => {
