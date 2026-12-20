@@ -26,7 +26,7 @@ import type { EditorStep } from "@/app/dashboard/actions";
 import type { StepType } from "@/lib/supabase/types";
 
 export type CanvasStep = EditorStep & { id: string };
-export type TriggerInfo = { name: string | null; type: string; keywords: string[]; is_active: boolean };
+export type TriggerInfo = { id: string; name: string | null; type: string; keywords: string[]; is_active: boolean };
 
 export const ICONS: Record<StepType, typeof MessageSquare> = {
   message: MessageSquare,
@@ -60,7 +60,7 @@ const GAP_X = 120;
 const LINK = "#3b82f6";
 
 type StepNodeData = { step: CanvasStep; index: number; selected: boolean; last: boolean; onAdd: (type: StepType) => void };
-type TriggerNodeData = { triggers: TriggerInfo[]; onAdd: (type: StepType) => void; empty: boolean };
+type TriggerNodeData = { triggers: TriggerInfo[]; flowId: string; onAdd: (type: StepType) => void; empty: boolean };
 
 /** Left to right, with a gentle stagger so the links curve like the reference. */
 export function autoLayout(steps: CanvasStep[]): { x: number; y: number }[] {
@@ -216,15 +216,21 @@ function TriggerNode({ id, data }: NodeProps<Node<TriggerNodeData>>) {
       </div>
       <div className="flex flex-col gap-1.5">
         {data.triggers.length === 0 ? (
-          <p className="rounded-xl bg-[#1b212c] p-3 text-[13px] text-zinc-400">No trigger yet. Add one in Triggers.</p>
+          <p className="rounded-xl bg-[#1b212c] p-3 text-[13px] text-zinc-400">Nothing starts this yet. Add a trigger below.</p>
         ) : (
           data.triggers.map((t, i) => (
             <div key={i} className="rounded-xl bg-[#1b212c] px-3 py-2.5">
-              <p className="text-[11px] text-zinc-500">{TRIGGER_TEXT[t.type] ?? t.type}{!t.is_active && " · paused"}</p>
+              <p className="flex text-[11px] text-zinc-500">
+                {TRIGGER_TEXT[t.type] ?? t.type}{!t.is_active && " · off"}
+                <a href={`/dashboard/triggers/${t.id}`} className="nodrag ml-auto text-[#60a5fa] hover:underline">Edit</a>
+              </p>
               <p className={cn("text-[13px] text-zinc-100", !t.is_active && "text-zinc-500")}>{t.keywords.length ? t.keywords.join(", ") : "Anything"}</p>
             </div>
           ))
         )}
+        <a href={`/dashboard/triggers/new?flow=${data.flowId}`} className="nodrag flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#2b3342] py-2 text-xs text-zinc-400 hover:border-[#3b82f6] hover:text-white">
+          <Plus className="size-3.5" /> Add trigger
+        </a>
       </div>
       <Handle type="source" position={Position.Right} className={port} />
       {data.empty && <EndPlus nodeId={id} onAdd={data.onAdd} always />}
@@ -274,6 +280,7 @@ function ZoomPill() {
 }
 
 export function FlowCanvas({
+  flowId,
   steps,
   triggers,
   selectedId,
@@ -281,6 +288,7 @@ export function FlowCanvas({
   onInsertAfter,
   onMove,
 }: {
+  flowId: string;
   steps: CanvasStep[];
   triggers: TriggerInfo[];
   selectedId: string | null;
@@ -298,7 +306,7 @@ export function FlowCanvas({
         id: "trigger",
         type: "trigger",
         position: { x: 0, y: 0 },
-        data: { triggers, empty: steps.length === 0, onAdd: (t: StepType) => onInsertAfter(-1, t) },
+        data: { triggers, flowId, empty: steps.length === 0, onAdd: (t: StepType) => onInsertAfter(-1, t) },
         draggable: false,
         selectable: false,
       },
@@ -311,7 +319,7 @@ export function FlowCanvas({
     ];
     // Keep React Flow's measured sizes so nodes don't flicker on every edit.
     setNodes((prev) => built.map((n) => ({ ...n, measured: prev.find((p) => p.id === n.id)?.measured })));
-  }, [steps, triggers, selectedId, onInsertAfter, setNodes]);
+  }, [flowId, steps, triggers, selectedId, onInsertAfter, setNodes]);
 
   const chain = ["trigger", ...steps.map((s) => s.id)];
   const edges: Edge<LinkData>[] = chain.slice(0, -1).map((src, i) => ({

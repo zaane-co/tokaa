@@ -1,29 +1,31 @@
+import { LogOut } from "lucide-react";
 import { requireUser } from "@/lib/auth/require";
 import { selectedAccount } from "@/lib/accounts";
 import { signOut } from "@/app/login/actions";
 import { switchAccount } from "@/app/dashboard/actions";
 import { AccountSwitcher, Nav } from "@/components/dashboard/nav";
-import { Button } from "@/components/ui/button";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const { accounts, current } = await selectedAccount();
   return (
-    <div className="flex flex-1 flex-col">
-      <header className="flex items-center justify-between gap-4 border-b px-6 py-3">
-        <div className="flex items-center gap-4">
-          <span className="font-semibold">TOKAA</span>
+    <div className="flex min-h-screen flex-1">
+      <aside className="sticky top-0 flex h-screen w-64 shrink-0 flex-col border-r bg-[#f7f7f7]">
+        <div className="px-6 pt-6 pb-5 text-2xl font-black tracking-tight">TOKAA</div>
+        <div className="mx-3 mb-4 border-b pb-4">
           <AccountSwitcher accounts={accounts} current={current?.id ?? null} action={switchAccount} />
         </div>
-        <div className="flex items-center gap-4 text-sm">
-          <span className="hidden text-muted-foreground sm:inline">{user.email}</span>
+        <Nav />
+        <div className="mt-auto border-t px-3 py-4">
+          <p className="truncate px-3 pb-2 text-sm text-zinc-500">{user.email}</p>
           <form action={signOut}>
-            <Button type="submit" variant="outline" size="sm">Sign out</Button>
+            <button type="submit" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] text-zinc-600 hover:bg-[#ececec] hover:text-zinc-900">
+              <LogOut className="size-5" strokeWidth={1.6} /> Sign out
+            </button>
           </form>
         </div>
-      </header>
-      <Nav />
-      <main className="flex-1 p-6">{children}</main>
+      </aside>
+      <main className="min-w-0 flex-1 p-6">{children}</main>
     </div>
   );
 }

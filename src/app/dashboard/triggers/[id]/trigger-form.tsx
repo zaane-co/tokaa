@@ -17,10 +17,12 @@ const TYPES = [
 
 export function TriggerForm({
   trigger,
+  defaultFlow,
   flows,
   action,
 }: {
   trigger: Trigger | null;
+  defaultFlow?: string;
   flows: { id: string; name: string }[];
   action: (prev: FormState, fd: FormData) => Promise<FormState>;
 }) {
@@ -61,7 +63,7 @@ export function TriggerForm({
         </>
       )}
       <Field label="Flow to start">
-        <Select name="flow_id" defaultValue={trigger?.flow_id ?? ""}>
+        <Select name="flow_id" defaultValue={trigger?.flow_id ?? defaultFlow ?? ""}>
           <option value="" disabled>Pick a flow</option>
           {flows.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
         </Select>

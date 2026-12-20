@@ -2,33 +2,37 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Activity, AtSign, Settings, Users, Workflow } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const links = [
-  ["Triggers", "/dashboard/triggers"],
-  ["Flows", "/dashboard/flows"],
-  ["Contacts", "/dashboard/contacts"],
-  ["Logs", "/dashboard/logs"],
-  ["Settings", "/dashboard/settings"],
-  ["Accounts", "/dashboard/accounts"],
+  ["Automations", "/dashboard/flows", Workflow],
+  ["Contacts", "/dashboard/contacts", Users],
+  ["Activity", "/dashboard/logs", Activity],
+  ["Settings", "/dashboard/settings", Settings],
+  ["Accounts", "/dashboard/accounts", AtSign],
 ] as const;
 
+/** Left sidebar navigation. Triggers live inside each automation. */
 export function Nav() {
   const path = usePathname();
   return (
-    <nav className="flex gap-1 overflow-x-auto border-b px-6">
-      {links.map(([label, href]) => (
-        <Link
-          key={href}
-          href={href}
-          className={cn(
-            "border-b-2 px-3 py-2.5 text-sm transition-colors",
-            path.startsWith(href) ? "border-foreground font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {label}
-        </Link>
-      ))}
+    <nav className="flex flex-col gap-1 px-3">
+      {links.map(([label, href, Icon]) => {
+        const active = path.startsWith(href) || (href === "/dashboard/flows" && path.startsWith("/dashboard/triggers"));
+        return (
+          <Link
+            key={href}
+            href={href}
+            className={cn(
+              "flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition-colors",
+              active ? "bg-[#e4e4e4] font-medium text-zinc-900" : "text-zinc-600 hover:bg-[#ececec] hover:text-zinc-900",
+            )}
+          >
+            <Icon className="size-5" strokeWidth={1.6} /> {label}
+          </Link>
+        );
+      })}
     </nav>
   );
 }
@@ -38,18 +42,25 @@ export function AccountSwitcher({
   current,
   action,
 }: {
-  accounts: { id: string; username: string | null; status: string }[];
+  accounts: { id: string; username: string | null; status: string; profile_picture_url?: string | null }[];
   current: string | null;
   action: (formData: FormData) => Promise<void>;
 }) {
   if (accounts.length === 0) return null;
+  const pic = accounts.find((a) => a.id === current)?.profile_picture_url;
   return (
-    <form action={action}>
+    <form action={action} className="flex items-center gap-2.5 rounded-xl px-2 py-2 hover:bg-[#ececec]">
+      {pic ? (
+        // eslint-disable-next-line @next/next/no-img-element -- Instagram CDN avatar
+        <img src={pic} alt="" className="size-8 shrink-0 rounded-full object-cover" />
+      ) : (
+        <span className="size-8 shrink-0 rounded-full bg-[#2563eb]" />
+      )}
       <select
         name="account"
         defaultValue={current ?? undefined}
         onChange={(e) => e.currentTarget.form?.requestSubmit()}
-        className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
+        className="min-w-0 flex-1 cursor-pointer truncate bg-transparent text-[15px] font-medium outline-none"
         aria-label="Instagram account"
       >
         {accounts.map((a) => (

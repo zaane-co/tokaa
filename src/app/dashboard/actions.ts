@@ -107,8 +107,8 @@ export async function saveTrigger(triggerId: string | null, _prev: FormState, fo
     : db().from("triggers").insert(row);
   const { error } = await q;
   if (error) return { error: error.message };
-  revalidatePath("/dashboard/triggers");
-  redirect("/dashboard/triggers");
+  revalidatePath("/dashboard/flows");
+  redirect(`/dashboard/flows/${t.flow_id}`);
 }
 
 export async function setTriggerActive(triggerId: string, active: boolean) {
@@ -120,8 +120,8 @@ export async function setTriggerActive(triggerId: string, active: boolean) {
 export async function deleteTrigger(triggerId: string) {
   const account = await ctx();
   await db().from("triggers").delete().eq("id", triggerId).eq("account_id", account.id);
-  revalidatePath("/dashboard/triggers");
-  redirect("/dashboard/triggers");
+  revalidatePath("/dashboard/flows");
+  redirect("/dashboard/flows");
 }
 
 // Flows -----------------------------------------------------------------------

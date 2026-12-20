@@ -1,39 +1,100 @@
 import Link from "next/link";
+import { AtSign, MessageCircle, MessageSquareText, Plus, UserPlus } from "lucide-react";
 import { selectedAccount } from "@/lib/accounts";
 import { db } from "@/lib/supabase/admin";
 import { createFlow } from "@/app/dashboard/actions";
-import { NoAccount, PageHeader } from "@/components/dashboard/no-account";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { NoAccount } from "@/components/dashboard/no-account";
+import type { Trigger } from "@/lib/supabase/types";
 
-export default async function FlowsPage() {
+/** One plain sentence saying what starts the automation. */
+function describe(t: Pick<Trigger, "type" | "keywords" | "post_id">): { icon: typeof MessageCircle; text: React.ReactNode } {
+  const words = t.keywords.length ? (
+    <>
+      {" "}contains{" "}
+      {t.keywords.map((k) => (
+        <span key={k} className="mx-0.5 rounded-full border border-[#bfd3fb] bg-[#e8f0fe] px-2 py-0.5 text-[#3b5bdb]">{k}</span>
+      ))}
+    </>
+  ) : (
+    " has any word"
+  );
+  switch (t.type) {
+    case "comment_keyword":
+      return { icon: MessageSquareText, text: <>Someone comments on {t.post_id ? "a specific post or reel" : "any post or reel"} and the comment{words}</> };
+    case "dm_keyword":
+      return { icon: MessageCircle, text: <>Someone sends a DM that{words}</> };
+    case "story_reply":
+      return { icon: MessageCircle, text: <>Someone replies to your story</> };
+    case "story_mention":
+      return { icon: AtSign, text: <>Someone mentions you in their story</> };
+    case "welcome":
+      return { icon: UserPlus, text: <>Someone new sends their first DM</> };
+  }
+}
+
+export default async function AutomationsPage() {
   const { current } = await selectedAccount();
   if (!current) return <NoAccount />;
-  const [{ data: flows }, { data: steps }] = await Promise.all([
+  const [{ data: flows }, { data: triggers }] = await Promise.all([
     db().from("flows").select("id, name, created_at").eq("account_id", current.id).order("created_at", { ascending: false }),
-    db().from("flow_steps").select("flow_id").eq("account_id", current.id),
+    db().from("triggers").select("id, type, keywords, post_id, flow_id, is_active").eq("account_id", current.id).order("created_at"),
   ]);
-  const counts = new Map<string, number>();
-  for (const s of steps ?? []) counts.set(s.flow_id, (counts.get(s.flow_id) ?? 0) + 1);
+  const byFlow = new Map<string, NonNullable<typeof triggers>>();
+  for (const t of triggers ?? []) if (t.flow_id) byFlow.set(t.flow_id, [...(byFlow.get(t.flow_id) ?? []), t]);
 
   return (
-    <div>
-      <PageHeader title="Flows">
-        <form action={createFlow} className="flex gap-2">
-          <Input name="name" placeholder="New flow name" className="w-56" required />
-          <Button type="submit">Create flow</Button>
+    <div className="flex flex-col gap-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-3xl font-bold tracking-tight">My Automations</h1>
+        <form action={createFlow}>
+          <input type="hidden" name="name" value="New automation" />
+          <button type="submit" className="flex items-center gap-2 rounded-lg bg-[#2563eb] px-5 py-2.5 font-medium text-white hover:bg-[#1d4ed8]">
+            <Plus className="size-5" /> New Automation
+          </button>
         </form>
-      </PageHeader>
+      </div>
+
       {!flows?.length ? (
-        <p className="text-sm text-muted-foreground">No flows yet. A flow is the list of messages a trigger sends.</p>
+        <div className="rounded-2xl bg-[#f3f3f3] p-10 text-center">
+          <p className="text-lg font-semibold">No automations yet</p>
+          <p className="mt-1 text-zinc-500">An automation has two parts: what starts it (a comment, a DM, a story reply) and the messages it sends back.</p>
+        </div>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {flows.map((f) => (
-            <Link key={f.id} href={`/dashboard/flows/${f.id}`} className="rounded-xl border p-4 transition-colors hover:bg-muted">
-              <p className="font-medium">{f.name}</p>
-              <p className="text-sm text-muted-foreground">{counts.get(f.id) ?? 0} steps</p>
-            </Link>
-          ))}
+        <div className="flex flex-col gap-3">
+          <div className="grid grid-cols-[1fr_120px] px-6 text-sm text-zinc-500">
+            <span>Name</span>
+            <span>Created</span>
+          </div>
+          {flows.map((f) => {
+            const ts = byFlow.get(f.id) ?? [];
+            const live = ts.some((t) => t.is_active);
+            return (
+              <Link key={f.id} href={`/dashboard/flows/${f.id}`} className="grid grid-cols-[1fr_120px] items-start rounded-2xl border bg-white px-6 py-5 transition-colors hover:border-zinc-300 hover:bg-[#fafafa]">
+                <div className="flex min-w-0 flex-col gap-2.5">
+                  <div className="flex items-center gap-3">
+                    <span className={live ? "rounded-md bg-[#c4302b] px-2 py-0.5 text-xs font-semibold text-white" : "rounded-md bg-[#e4e4e4] px-2 py-0.5 text-xs font-semibold text-zinc-600"}>
+                      {live ? "LIVE" : "OFF"}
+                    </span>
+                    <span className="truncate text-lg font-medium">{f.name}</span>
+                  </div>
+                  {ts.length === 0 ? (
+                    <p className="text-sm text-zinc-500">Nothing starts this automation yet. Open it to set one up.</p>
+                  ) : (
+                    ts.map((t) => {
+                      const d = describe(t);
+                      return (
+                        <p key={t.id} className="flex flex-wrap items-center gap-1 text-sm text-zinc-600">
+                          <d.icon className="mr-1 size-4 text-[#c13584]" /> {d.text}
+                          {!t.is_active && live && <span className="ml-1 text-zinc-400">(off)</span>}
+                        </p>
+                      );
+                    })
+                  )}
+                </div>
+                <span className="text-sm text-zinc-500">{new Date(f.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>
+              </Link>
+            );
+          })}
         </div>
       )}
     </div>

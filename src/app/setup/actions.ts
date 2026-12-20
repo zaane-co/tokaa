@@ -66,5 +66,5 @@ export async function createStarter(accountId: string, kind: keyof typeof STARTE
 export async function skipStarter(accountId: string) {
   await requireUser();
   (await cookies()).set(ACCOUNT_COOKIE, accountId, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
-  redirect("/dashboard/triggers");
+  redirect("/dashboard/flows");
 }

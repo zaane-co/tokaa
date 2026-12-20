@@ -6,8 +6,9 @@ import { NoAccount, PageHeader } from "@/components/dashboard/no-account";
 import { Button } from "@/components/ui/button";
 import { TriggerForm } from "./trigger-form";
 
-export default async function TriggerPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function TriggerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ flow?: string }> }) {
   const { id } = await params;
+  const { flow: defaultFlow } = await searchParams;
   const { current } = await selectedAccount();
   if (!current) return <NoAccount />;
   const isNew = id === "new";
@@ -19,13 +20,13 @@ export default async function TriggerPage({ params }: { params: Promise<{ id: st
 
   return (
     <div>
-      <PageHeader title={isNew ? "New trigger" : "Edit trigger"}>
+      <PageHeader title={isNew ? "Add a trigger" : "Edit trigger"}>
         {!isNew && (
           <form action={deleteTrigger.bind(null, id)}><Button variant="outline" size="sm">Delete</Button></form>
         )}
       </PageHeader>
-      {!flows?.length && <p className="mb-4 text-sm text-muted-foreground">Create a flow first: a trigger needs a flow to start.</p>}
-      <TriggerForm trigger={trigger} flows={flows ?? []} action={saveTrigger.bind(null, isNew ? null : id)} />
+      {!flows?.length && <p className="mb-4 text-sm text-muted-foreground">Create an automation first: a trigger needs something to start.</p>}
+      <TriggerForm trigger={trigger} defaultFlow={defaultFlow} flows={flows ?? []} action={saveTrigger.bind(null, isNew ? null : id)} />
     </div>
   );
 }

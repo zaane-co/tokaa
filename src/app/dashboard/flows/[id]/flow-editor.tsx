@@ -108,7 +108,7 @@ export function FlowEditor({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap items-end gap-3">
-          <Field label="Flow name"><Input value={name} onChange={(e) => { setName(e.target.value); setStatus({ error: null, dirty: true }); }} className="w-72" /></Field>
+          <Field label="Automation name"><Input value={name} onChange={(e) => { setName(e.target.value); setStatus({ error: null, dirty: true }); }} className="w-72" /></Field>
           <div className="flex rounded-lg border p-0.5">
             {([["canvas", "Node", LayoutGrid], ["list", "Compact", List]] as const).map(([v, label, Icon]) => (
               <button
@@ -131,8 +131,8 @@ export function FlowEditor({
           {status.error && <span className="text-sm text-red-600">{status.error}</span>}
           {status.saved && !pending && <span className="text-sm text-emerald-600">Saved</span>}
           {status.dirty && !pending && <span className="text-sm text-muted-foreground">Unsaved changes</span>}
-          <form action={onDelete}><Button variant="outline" type="submit">Delete flow</Button></form>
-          {view === "canvas" && <Button onClick={save} disabled={pending}>{pending ? "Saving..." : "Save flow"}</Button>}
+          <form action={onDelete}><Button variant="outline" type="submit">Delete</Button></form>
+          {view === "canvas" && <Button onClick={save} disabled={pending}>{pending ? "Saving..." : "Save"}</Button>}
         </div>
       </div>
 
@@ -159,6 +159,7 @@ export function FlowEditor({
               })}
             </div>
             <FlowCanvas
+              flowId={flowId}
               steps={steps}
               triggers={triggers}
               selectedId={selectedId}
