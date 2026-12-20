@@ -13,7 +13,7 @@ import { refreshTokens } from "@/lib/tokens";
 import { stepSchemas } from "@/lib/flows/schema";
 import { MetaApiError } from "@/lib/meta/client";
 import { errorMessage } from "@/lib/logger";
-import type { Json, StepType } from "@/lib/supabase/types";
+import type { Json, StepType, TriggerType } from "@/lib/supabase/types";
 
 /** Every action: signed-in user + the currently selected account. */
 async function ctx() {
@@ -66,63 +66,15 @@ export async function reactivateAccount(accountId: string) {
 
 // Triggers --------------------------------------------------------------------
 
-const triggerSchema = z.object({
-  name: z.string().trim().max(80).optional(),
-  type: z.enum(["comment_keyword", "dm_keyword", "story_reply", "story_mention", "welcome"]),
-  keywords: z.string().default(""),
-  match_type: z.enum(["contains", "exact"]),
-  post_id: z.string().trim().max(100).optional(),
-  flow_id: z.uuid({ message: "Pick a flow" }),
-  public_replies: z.string().default(""),
-  is_active: z.boolean(),
-});
-
 export type FormState = { error: string | null };
 
-export async function saveTrigger(triggerId: string | null, _prev: FormState, formData: FormData): Promise<FormState> {
+/** Removes a trigger (from the Node view, when an automation has more than one). */
+export async function removeTrigger(triggerId: string): Promise<{ error: string | null }> {
   const account = await ctx();
-  const parsed = triggerSchema.safeParse({
-    ...Object.fromEntries(formData),
-    is_active: formData.get("is_active") === "on",
-  });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
-  const t = parsed.data;
-  const keywords = t.keywords.split(",").map((k) => k.trim()).filter(Boolean);
-  // Comments may match any word; a DM trigger needs a keyword (welcome covers "any first DM").
-  if (t.type === "dm_keyword" && keywords.length === 0) {
-    return { error: "Add at least one keyword." };
-  }
-  const row = {
-    account_id: account.id,
-    name: t.name || null,
-    type: t.type,
-    keywords,
-    match_type: t.match_type,
-    post_id: t.type === "comment_keyword" && t.post_id ? t.post_id : null,
-    flow_id: t.flow_id,
-    public_replies: t.type === "comment_keyword" ? t.public_replies.split("\n").map((s) => s.trim()).filter(Boolean) : [],
-    is_active: t.is_active,
-  };
-  const q = triggerId
-    ? db().from("triggers").update(row).eq("id", triggerId).eq("account_id", account.id)
-    : db().from("triggers").insert(row);
-  const { error } = await q;
+  const { error } = await db().from("triggers").delete().eq("id", triggerId).eq("account_id", account.id);
   if (error) return { error: error.message };
   revalidatePath("/dashboard/flows");
-  redirect(`/dashboard/flows/${t.flow_id}`);
-}
-
-export async function setTriggerActive(triggerId: string, active: boolean) {
-  const account = await ctx();
-  await db().from("triggers").update({ is_active: active }).eq("id", triggerId).eq("account_id", account.id);
-  revalidatePath("/dashboard/triggers");
-}
-
-export async function deleteTrigger(triggerId: string) {
-  const account = await ctx();
-  await db().from("triggers").delete().eq("id", triggerId).eq("account_id", account.id);
-  revalidatePath("/dashboard/flows");
-  redirect("/dashboard/flows");
+  return { error: null };
 }
 
 // Flows -----------------------------------------------------------------------
@@ -137,6 +89,8 @@ export async function createFlow(formData: FormData) {
 
 export async function deleteFlow(flowId: string) {
   const account = await ctx();
+  // A trigger belongs to its automation now, so it goes too.
+  await db().from("triggers").delete().eq("flow_id", flowId).eq("account_id", account.id);
   await db().from("flows").delete().eq("id", flowId).eq("account_id", account.id);
   revalidatePath("/dashboard/flows");
   redirect("/dashboard/flows");
@@ -233,6 +187,7 @@ export async function saveSettings(_prev: FormState, formData: FormData): Promis
 
 export type CompactInput = {
   name: string;
+  type: TriggerType | null; // what starts the automation
   triggerId: string | null;
   postId: string | null; // null = any post or reel
   keywords: string[]; // empty = any word
@@ -241,6 +196,8 @@ export type CompactInput = {
   opening: { on: boolean; text: string; button: string; stepId?: string };
   link: { text: string; buttons: { title: string; url: string }[]; stepId?: string };
   live: boolean;
+  /** Save only the trigger; the steps were built in Node. */
+  triggerOnly?: boolean;
 };
 
 /**
@@ -249,28 +206,36 @@ export type CompactInput = {
  */
 export async function saveCompact(flowId: string, input: CompactInput): Promise<{ error: string | null; triggerId?: string }> {
   const account = await ctx();
-  const steps: EditorStep[] = [];
-  if (input.opening.on) {
-    steps.push({ id: input.opening.stepId, type: "buttons", content: { text: input.opening.text, buttons: [{ kind: "next", title: input.opening.button }] } });
-  }
-  const links = input.link.buttons.filter((b) => b.title.trim() || b.url.trim());
-  steps.push(
-    links.length
-      ? { id: input.link.stepId, type: "buttons", content: { text: input.link.text, buttons: links.map((b) => ({ kind: "url", title: b.title, url: b.url.trim() })) } }
-      : { id: input.link.stepId, type: "message", content: { text: input.link.text, quick_replies: [] } },
-  );
-  const saved = await saveFlow(flowId, input.name, steps);
-  if (saved.error) return { error: saved.error.replace(/^Step 1 \([\w ]+\)/, input.opening.on ? "The opening DM" : "The DM with a link").replace(/^Step 2 \([\w ]+\)/, "The DM with a link") };
+  const type = input.type;
+  if (!type) return { error: "Pick what starts this automation." };
+  const usesWords = type === "comment_keyword" || type === "dm_keyword" || type === "story_reply";
+  const words = usesWords ? input.keywords.map((k) => k.trim()).filter(Boolean) : [];
+  if (type === "dm_keyword" && words.length === 0) return { error: "Add the word people send you." };
+  if (!input.triggerOnly) {
+    const steps: EditorStep[] = [];
+    if (input.opening.on) {
+      steps.push({ id: input.opening.stepId, type: "buttons", content: { text: input.opening.text, buttons: [{ kind: "next", title: input.opening.button }] } });
+    }
+    const links = input.link.buttons.filter((b) => b.title.trim() || b.url.trim());
+    steps.push(
+      links.length
+        ? { id: input.link.stepId, type: "buttons", content: { text: input.link.text, buttons: links.map((b) => ({ kind: "url", title: b.title, url: b.url.trim() })) } }
+        : { id: input.link.stepId, type: "message", content: { text: input.link.text, quick_replies: [] } },
+    );
+    const saved = await saveFlow(flowId, input.name, steps);
+    if (saved.error) return { error: saved.error.replace(/^Step 1 \([\w ]+\)/, input.opening.on ? "The opening DM" : "The DM with a link").replace(/^Step 2 \([\w ]+\)/, "The DM with a link") };
 
-  const keywords = input.keywords.map((k) => k.trim()).filter(Boolean);
+  }
+
+  const isComment = type === "comment_keyword";
   const row = {
     account_id: account.id,
-    type: "comment_keyword" as const,
-    keywords,
+    type,
+    keywords: words,
     match_type: "contains" as const,
-    post_id: input.postId,
+    post_id: isComment ? input.postId : null,
     flow_id: flowId,
-    public_replies: input.replyOn ? input.replies.map((r) => r.trim()).filter(Boolean) : [],
+    public_replies: isComment && input.replyOn ? input.replies.map((r) => r.trim()).filter(Boolean) : [],
     is_active: input.live,
   };
   if (input.triggerId) {

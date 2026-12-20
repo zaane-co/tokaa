@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { ArrowDown, ArrowUp, LayoutGrid, List, Plus, Trash2, Wand2, X } from "lucide-react";
-import { attachTrigger, saveCompact, saveFlow } from "@/app/dashboard/actions";
+import { attachTrigger, removeTrigger, saveCompact, saveFlow } from "@/app/dashboard/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/native";
@@ -13,7 +13,7 @@ import { DEFAULTS, STEP_LABELS, StepFields } from "./step-fields";
 import { FlowCanvas, ICONS, autoLayout, type CanvasStep, type OtherTrigger, type TriggerInfo } from "./flow-canvas";
 import { CompactEditor, draftPayload, draftSteps, draftWithSteps, fitsCompact, makeDraft, type Account, type Draft } from "./compact-editor";
 import type { IgMedia } from "@/lib/meta/media";
-import { mediaThumb } from "@/components/dashboard/post-picker";
+import { mediaThumb } from "@/lib/meta/thumb";
 import type { Trigger } from "@/lib/supabase/types";
 
 const newId = () => crypto.randomUUID();
@@ -23,7 +23,7 @@ export function FlowEditor({
   initialName,
   initialSteps,
   triggers,
-  commentTrigger,
+  mainTrigger,
   hasOtherTriggers,
   otherTriggers,
   media,
@@ -35,7 +35,8 @@ export function FlowEditor({
   initialName: string;
   initialSteps: EditorStep[];
   triggers: TriggerInfo[];
-  commentTrigger: Trigger | null;
+  /** The automation's trigger when it has just one. */
+  mainTrigger: Trigger | null;
   hasOtherTriggers: boolean;
   otherTriggers: OtherTrigger[];
   media: IgMedia[];
@@ -51,7 +52,7 @@ export function FlowEditor({
   );
   const [status, setStatus] = useState<{ error: string | null; saved?: boolean; dirty?: boolean }>({ error: null });
   // The compact form's state lives here, so switching views never loses it.
-  const [draft, setDraftState] = useState<Draft>(() => makeDraft(initialName, initialSteps.map((st) => ({ ...st, id: st.id ?? "" })), commentTrigger));
+  const [draft, setDraftState] = useState<Draft>(() => makeDraft(initialName, initialSteps.map((st) => ({ ...st, id: st.id ?? "" })), mainTrigger));
   const [draftTouched, setDraftTouched] = useState(false);
   const setDraft = useCallback((fn: (d: Draft) => Draft) => {
     setDraftState(fn);
@@ -116,20 +117,24 @@ export function FlowEditor({
   }, [status.dirty]);
 
   const compactOk = !hasOtherTriggers && fitsCompact(steps);
+  // Long flows still set their one trigger in Compact, with the messages left to Node.
+  const triggerOnly = !hasOtherTriggers && !compactOk;
 
   // The node view's trigger card reflects the compact form, saved or not.
   const canvasTriggers: TriggerInfo[] = (
-    draftTouched && compactOk
+    draftTouched && !hasOtherTriggers && draft.type
       ? [
-          ...triggers.filter((t) => t.type !== "comment_keyword"),
           {
             id: draft.triggerId ?? "",
             name: null,
-            type: "comment_keyword",
-            keywords: draft.anyWord ? [] : draft.keywordText.split(",").map((k) => k.trim()).filter(Boolean),
+            type: draft.type,
+            keywords:
+              draft.type === "story_mention" || draft.type === "welcome" || (draft.anyWord && draft.type !== "dm_keyword")
+                ? []
+                : draft.keywordText.split(",").map((k) => k.trim()).filter(Boolean),
             is_active: draft.live,
             unsaved: status.dirty,
-            post_id: draft.anyPost ? null : draft.postId,
+            post_id: draft.type === "comment_keyword" && !draft.anyPost ? draft.postId : null,
           },
         ]
       : triggers
@@ -151,8 +156,8 @@ export function FlowEditor({
 
   /** Saves everything; true when it worked. */
   const persist = async (): Promise<boolean> => {
-    // A comment automation also saves its trigger (post, keywords, replies).
-    if (compactOk && (draftTouched || commentTrigger)) {
+    // A one-trigger automation also saves its trigger (type, post, words, replies).
+    if (compactOk && (draftTouched || mainTrigger)) {
       const built = draftPayload(draftWithSteps(draft, steps), name, draft.live);
       if ("error" in built) {
         setStatus({ error: built.error, dirty: true });
@@ -164,7 +169,24 @@ export function FlowEditor({
       return !res.error;
     }
     const res = await saveFlow(flowId, name, steps);
+    if (!res.error && triggerOnly && draftTouched) {
+      const built = draftPayload(draft, name, draft.live, true);
+      if ("error" in built) {
+        setStatus({ error: built.error, dirty: true });
+        return false;
+      }
+      const t = await saveCompact(flowId, built.input);
+      if (!t.error) setDraftState((d) => ({ ...d, triggerId: t.triggerId ?? d.triggerId }));
+      setStatus({ error: t.error, saved: !t.error, dirty: !!t.error });
+      return !t.error;
+    }
     setStatus({ error: res.error, saved: !res.error, dirty: !!res.error });
+    return !res.error;
+  };
+
+  const saveStepsOnly = async () => {
+    const res = await saveFlow(flowId, name, steps);
+    if (res.error) setStatus({ error: res.error, dirty: true });
     return !res.error;
   };
 
@@ -180,12 +202,14 @@ export function FlowEditor({
       window.location.reload();
     });
 
-  // Opening a trigger page saves first, so nothing is lost and no leave prompt shows.
-  const navigateSaving = (href: string) =>
+  // Taking a trigger off this automation: save, delete it, reload.
+  const dropTrigger = (triggerId: string) =>
     start(async () => {
       if (status.dirty && !(await persist())) return;
+      const res = await removeTrigger(triggerId);
+      if (res.error) return setStatus({ error: res.error });
       leaving.current = true;
-      window.location.href = href;
+      window.location.reload();
     });
 
   const selectedIndex = steps.findIndex((s) => s.id === selectedId);
@@ -247,7 +271,8 @@ export function FlowEditor({
             </div>
             <FlowCanvas
               flowId={flowId}
-              onNavigate={navigateSaving}
+              onSetup={hasOtherTriggers ? undefined : () => switchView("list")}
+              onRemove={dropTrigger}
               otherTriggers={otherTriggers}
               onUseTrigger={useTrigger}
               steps={steps}
@@ -275,8 +300,10 @@ export function FlowEditor({
             </aside>
           )}
         </div>
-      ) : compactOk ? (
+      ) : compactOk || triggerOnly ? (
         <CompactEditor
+          triggerOnly={triggerOnly}
+          beforeSave={triggerOnly ? saveStepsOnly : undefined}
           flowId={flowId}
           name={name}
           draft={draft}
@@ -285,6 +312,7 @@ export function FlowEditor({
           mediaError={mediaError}
           account={account}
           onSaved={(d) => {
+            if (triggerOnly) return setStatus({ error: null });
             setSteps((prev) => draftSteps(d).map((st) => ({ ...st, pos: prev.find((p) => p.id === st.id)?.pos ?? null })));
             setStatus({ error: null });
           }}

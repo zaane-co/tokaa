@@ -46,8 +46,8 @@ export default async function FlowPage({ params }: { params: Promise<{ id: strin
       initialName={flow.name}
       initialSteps={initial}
       triggers={triggers ?? []}
-      commentTrigger={(triggers ?? []).find((t) => t.type === "comment_keyword") ?? null}
-      hasOtherTriggers={(triggers ?? []).some((t) => t.type !== "comment_keyword")}
+      mainTrigger={triggers?.length === 1 ? triggers[0] : null}
+      hasOtherTriggers={(triggers ?? []).length > 1}
       otherTriggers={(others ?? []).filter((t) => t.flow_id !== flow.id).map((t) => ({
         id: t.id,
         type: t.type,

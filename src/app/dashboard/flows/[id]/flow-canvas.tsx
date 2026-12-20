@@ -62,7 +62,7 @@ const GAP_X = 120;
 const LINK = "#3b82f6";
 
 type StepNodeData = { step: CanvasStep; index: number; selected: boolean; last: boolean; onAdd: (type: StepType) => void };
-type TriggerNodeData = { triggers: TriggerInfo[]; flowId: string; onNavigate: (href: string) => void; others: OtherTrigger[]; onUse: (id: string) => void; onAdd: (type: StepType) => void; empty: boolean };
+type TriggerNodeData = { triggers: TriggerInfo[]; flowId: string; onSetup?: () => void; onRemove: (id: string) => void; others: OtherTrigger[]; onUse: (id: string) => void; onAdd: (type: StepType) => void; empty: boolean };
 
 /** Left to right, with a gentle stagger so the links curve like the reference. */
 export function autoLayout(steps: CanvasStep[]): { x: number; y: number }[] {
@@ -229,10 +229,13 @@ function AddTrigger({ id, data }: { id: string; data: TriggerNodeData }) {
               </span>
             </button>
           ))}
-          {data.others.length > 0 && <span className="my-1 h-px bg-[#262d3a]" />}
-          <button type="button" className={item} onClick={(e) => { e.stopPropagation(); setOpen(false); data.onNavigate(`/dashboard/triggers/new?flow=${data.flowId}`); }}>
-            <span className="flex items-center gap-1.5 text-sm text-zinc-100"><Plus className="size-3.5" /> Create a new trigger</span>
-          </button>
+          {data.others.length > 0 && data.onSetup && data.triggers.length === 0 && <span className="my-1 h-px bg-[#262d3a]" />}
+          {data.onSetup && data.triggers.length === 0 && (
+            <button type="button" className={item} onClick={(e) => { e.stopPropagation(); setOpen(false); data.onSetup?.(); }}>
+              <span className="flex items-center gap-1.5 text-sm text-zinc-100"><Plus className="size-3.5" /> Set up a new trigger</span>
+              <span className="text-[11px] text-zinc-500">Opens Compact, where you pick what starts it</span>
+            </button>
+          )}
         </div>
       </NodeToolbar>
     </>
@@ -259,9 +262,11 @@ function TriggerNode({ id, data }: NodeProps<Node<TriggerNodeData>>) {
             <div key={i} className="rounded-xl bg-[#1b212c] px-3 py-2.5">
               <p className="flex text-[11px] text-zinc-500">
                 {TRIGGER_TEXT[t.type] ?? t.type}{t.unsaved ? " · not saved" : !t.is_active ? " · off" : ""}
-                {t.id && !t.unsaved && t.type !== "comment_keyword" && (
-                  <button type="button" onClick={(e) => { e.stopPropagation(); data.onNavigate(`/dashboard/triggers/${t.id}`); }} className="nodrag ml-auto text-[#60a5fa] hover:underline">Edit</button>
-                )}
+                {data.triggers.length === 1 && data.onSetup ? (
+                  <button type="button" onClick={(e) => { e.stopPropagation(); data.onSetup?.(); }} className="nodrag ml-auto text-[#60a5fa] hover:underline">Edit</button>
+                ) : data.triggers.length > 1 && t.id ? (
+                  <button type="button" onClick={(e) => { e.stopPropagation(); data.onRemove(t.id); }} className="nodrag ml-auto text-[#f87171] hover:underline">Remove</button>
+                ) : null}
               </p>
               <p className={cn("text-[13px] text-zinc-100", !t.is_active && "text-zinc-500")}>{t.keywords.length ? t.keywords.join(", ") : "Anything"}</p>
               {t.type === "comment_keyword" && (
@@ -331,15 +336,17 @@ export function FlowCanvas({
   triggers,
   selectedId,
   onSelect,
-  onNavigate,
+  onSetup,
+  onRemove,
   otherTriggers,
   onUseTrigger,
   onInsertAfter,
   onMove,
 }: {
   flowId: string;
-  /** Leave the editor (to a trigger page), saving first. */
-  onNavigate: (href: string) => void;
+  /** Opens Compact to set up or edit the trigger; absent when the flow is too long for Compact. */
+  onSetup?: () => void;
+  onRemove: (id: string) => void;
   otherTriggers: OtherTrigger[];
   onUseTrigger: (id: string) => void;
   steps: CanvasStep[];
@@ -359,7 +366,7 @@ export function FlowCanvas({
         id: "trigger",
         type: "trigger",
         position: { x: 0, y: 0 },
-        data: { triggers, flowId, onNavigate, others: otherTriggers, onUse: onUseTrigger, empty: steps.length === 0, onAdd: (t: StepType) => onInsertAfter(-1, t) },
+        data: { triggers, flowId, onSetup, onRemove, others: otherTriggers, onUse: onUseTrigger, empty: steps.length === 0, onAdd: (t: StepType) => onInsertAfter(-1, t) },
         draggable: false,
         selectable: false,
       },
@@ -372,7 +379,7 @@ export function FlowCanvas({
     ];
     // Keep React Flow's measured sizes so nodes don't flicker on every edit.
     setNodes((prev) => built.map((n) => ({ ...n, measured: prev.find((p) => p.id === n.id)?.measured })));
-  }, [flowId, onNavigate, otherTriggers, onUseTrigger, steps, triggers, selectedId, onInsertAfter, setNodes]);
+  }, [flowId, onSetup, onRemove, otherTriggers, onUseTrigger, steps, triggers, selectedId, onInsertAfter, setNodes]);
 
   const chain = ["trigger", ...steps.map((s) => s.id)];
   const edges: Edge<LinkData>[] = chain.slice(0, -1).map((src, i) => ({

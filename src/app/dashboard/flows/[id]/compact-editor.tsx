@@ -4,15 +4,25 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, Heart, Link2, MessageCircle, Phone as PhoneIcon, Plus, Send, Video, X } from "lucide-react";
+import { AtSign, ChevronLeft, Hand, Heart, Link2, MessageCircle, MessageSquareText, Phone as PhoneIcon, Plus, Reply, Send, Video, X } from "lucide-react";
 import { saveCompact, type CompactInput } from "@/app/dashboard/actions";
 import { cn } from "@/lib/utils";
 import type { IgMedia } from "@/lib/meta/media";
-import type { Trigger } from "@/lib/supabase/types";
+import type { Trigger, TriggerType } from "@/lib/supabase/types";
 import type { CanvasStep } from "./flow-canvas";
 import type { Btn } from "./step-fields";
 
 type Tab = "post" | "comments" | "dm";
+
+/** The five things that can start an automation. */
+export const START_TYPES: { v: TriggerType; icon: typeof MessageCircle; title: string; sub: string }[] = [
+  { v: "comment_keyword", icon: MessageSquareText, title: "Comment on a post", sub: "Someone comments on a post or reel" },
+  { v: "dm_keyword", icon: MessageCircle, title: "DM with a word", sub: "Someone sends you a DM with a word" },
+  { v: "story_reply", icon: Reply, title: "Story reply", sub: "Someone replies to your story" },
+  { v: "story_mention", icon: AtSign, title: "Story mention", sub: "Someone mentions you in their story" },
+  { v: "welcome", icon: Hand, title: "First DM", sub: "Someone new DMs you for the first time" },
+];
+const usesWords = (t: TriggerType | null) => t === "comment_keyword" || t === "dm_keyword" || t === "story_reply";
 export type Account = { username: string; picture: string | null };
 
 const OPENING_TEXT = "Hey there! I'm so happy you're here, thanks so much for your interest 😊\n\nClick below and I'll send you the link in just a sec ✨";
@@ -40,6 +50,7 @@ function initialState(name: string, steps: CanvasStep[], t: Trigger | null): Com
   const link = steps.length ? steps[steps.length - 1] : null;
   return {
     name,
+    type: t?.type ?? null,
     triggerId: t?.id ?? null,
     postId: t?.post_id ?? null,
     keywords: t?.keywords ?? [],
@@ -67,7 +78,7 @@ export function makeDraft(name: string, steps: CanvasStep[], t: Trigger | null):
   const base = initialState(name, steps, t);
   base.opening.stepId ??= crypto.randomUUID();
   base.link.stepId ??= crypto.randomUUID();
-  return { ...base, anyPost: t ? !t.post_id : false, anyWord: t ? t.keywords.length === 0 : false, keywordText: base.keywords.join(", ") };
+  return { ...base, anyPost: t ? !t.post_id : false, anyWord: t ? t.keywords.length === 0 && t.type !== "dm_keyword" : false, keywordText: base.keywords.join(", ") };
 }
 
 /** Refresh the message parts from (node-edited) steps, keeping the trigger parts. */
@@ -92,14 +103,18 @@ export function draftSteps(d: Draft): CanvasStep[] {
 }
 
 /** Validates the draft and builds what saveCompact needs. */
-export function draftPayload(d: Draft, name: string, live: boolean): { error: string } | { input: CompactInput } {
-  if (!d.anyPost && !d.postId) return { error: "Pick a post or reel, or choose any post or reel." };
-  const keywords = d.anyWord ? [] : d.keywordText.split(",").map((k) => k.trim()).filter(Boolean);
-  if (!d.anyWord && keywords.length === 0) return { error: "Add a keyword, or choose any word." };
-  if (d.link.buttons.some((b) => !/^https?:\/\/\S+\.\S+/.test(b.url.trim()))) return { error: "Each link needs a full web address, starting with https://" };
-  const { anyPost, anyWord, keywordText, ...rest } = d;
-  void anyWord; void keywordText;
-  return { input: { ...rest, name, postId: anyPost ? null : d.postId, keywords, live } };
+export function draftPayload(d: Draft, name: string, live: boolean, triggerOnly = false): { error: string } | { input: CompactInput } {
+  if (!d.type) return { error: "Pick what starts this automation." };
+  if (d.type === "comment_keyword" && !d.anyPost && !d.postId) return { error: "Pick a post or reel, or choose any post or reel." };
+  const anyWord = d.anyWord && d.type !== "dm_keyword";
+  const keywords = !usesWords(d.type) || anyWord ? [] : d.keywordText.split(",").map((k) => k.trim()).filter(Boolean);
+  if (usesWords(d.type) && !anyWord && keywords.length === 0) {
+    return { error: d.type === "dm_keyword" ? "Add the word people send you." : "Add a word, or choose any word." };
+  }
+  if (!triggerOnly && d.link.buttons.some((b) => !/^https?:\/\/\S+\.\S+/.test(b.url.trim()))) return { error: "Each link needs a full web address, starting with https://" };
+  const { anyPost, keywordText, ...rest } = d;
+  void keywordText;
+  return { input: { ...rest, name, postId: anyPost ? null : d.postId, keywords, live, triggerOnly } };
 }
 
 /* Small building blocks, styled after ManyChat's quick automation. */
@@ -178,6 +193,12 @@ function Phone({ tab, s, post, account }: { tab: Tab; s: CompactInput; post: IgM
               <Phone2 />
             </div>
             <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-3 py-4 text-[13px]">
+              {s.type && s.type !== "comment_keyword" && (
+                <span className="max-w-[230px] self-end rounded-2xl bg-[#7c4dff] px-3 py-2">
+                  {s.type === "story_reply" && <span className="mb-1 block text-[11px] text-white/80">Replied to your story</span>}
+                  {s.type === "story_mention" ? "Mentioned you in their story" : s.type === "welcome" ? "Hi! 👋" : s.keywords[0] || (s.type === "story_reply" ? "🔥" : "Hello")}
+                </span>
+              )}
               {s.opening.on && (
                 <>
                   <Bot account={account}>
@@ -282,6 +303,8 @@ export function CompactEditor({
   mediaError,
   account,
   onSaved,
+  triggerOnly = false,
+  beforeSave,
 }: {
   flowId: string;
   name: string;
@@ -291,6 +314,10 @@ export function CompactEditor({
   mediaError: string | null;
   account: Account;
   onSaved: (d: Draft) => void;
+  /** Only the "When this happens" part; the replies live in Node. */
+  triggerOnly?: boolean;
+  /** Runs first (saves the Node steps); false stops the save. */
+  beforeSave?: () => Promise<boolean>;
 }) {
   const router = useRouter();
   const { anyPost, anyWord, keywordText } = s;
@@ -305,17 +332,21 @@ export function CompactEditor({
   };
 
   const post = anyPost ? null : media.find((m) => m.id === s.postId) ?? null;
+  const isComment = s.type === "comment_keyword";
+  const shownTab: Tab = isComment ? tab : "dm";
+  const where = s.type === "story_reply" ? "reply" : s.type === "dm_keyword" ? "message" : "comment";
   const shown = showAll ? media : media.slice(0, 4);
 
   const save = (live: boolean) => {
-    const built = draftPayload(s, name, live);
+    const built = draftPayload(s, name, live, triggerOnly);
     if ("error" in built) return setMsg({ error: built.error });
     start(async () => {
+      if (beforeSave && !(await beforeSave())) return;
       const res = await saveCompact(flowId, built.input);
       if (res.error) return setMsg({ error: res.error });
       const next = { ...s, live, triggerId: res.triggerId ?? s.triggerId };
       setDraft(() => next);
-      setMsg({ ok: live ? "Live. It replies to new comments from now on." : "Saved." });
+      setMsg({ ok: live ? "Live. It's running from now on." : "Saved." });
       onSaved(next);
       router.refresh();
     });
@@ -323,9 +354,33 @@ export function CompactEditor({
 
   return (
     <div className="flex h-[calc(100vh-210px)] min-h-[640px] overflow-hidden rounded-2xl border bg-white">
-      <div className="flex w-[520px] shrink-0 flex-col gap-10 overflow-y-auto border-r px-9 py-8">
+      <div className={cn("flex shrink-0 flex-col gap-10 overflow-y-auto px-9 py-8", triggerOnly ? "w-full max-w-3xl" : "w-[520px] border-r")}>
+        <Section title="When this happens">
+          <div className="grid grid-cols-1 gap-2.5">
+            {START_TYPES.map((t) => (
+              <button
+                key={t.v}
+                type="button"
+                onClick={() => { set({ type: t.v }); setTab(t.v === "comment_keyword" ? "post" : "dm"); }}
+                className={cn("flex items-center gap-3 rounded-xl border-2 p-3.5 text-left transition-colors", s.type === t.v ? "border-[#2563eb] bg-white" : "border-transparent bg-[#f3f3f3] hover:border-zinc-300")}
+              >
+                <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", s.type === t.v ? "bg-[#2563eb] text-white" : "bg-white text-zinc-600")}>
+                  <t.icon className="size-[18px]" />
+                </span>
+                <span>
+                  <span className="block text-[15px] font-medium text-zinc-900">{t.title}</span>
+                  <span className="block text-sm text-zinc-500">{t.sub}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </Section>
+
+        {!s.type && <p className="-mt-4 text-[15px] text-zinc-500">Pick one to continue.</p>}
+
+        {isComment && (
         <div onFocus={() => setTab("post")} onClick={() => setTab("post")}>
-          <Section title="When someone comments on">
+          <Section title="On which post">
             <Radio checked={!anyPost} onSelect={() => { setTab("post"); set({ anyPost: false, ...(!s.postId && media[0] ? { postId: media[0].id } : {}) }); }} label="a specific post or reel">
               {mediaError ? (
                 <p className="text-sm text-red-600">Couldn&apos;t load your posts ({mediaError}).</p>
@@ -351,10 +406,12 @@ export function CompactEditor({
             <Radio checked={anyPost} onSelect={() => set({ anyPost: true })} label="any post or reel" />
           </Section>
         </div>
+        )}
 
+        {usesWords(s.type) && (
         <div onFocus={() => setTab("comments")} onClick={() => setTab("comments")}>
-          <Section title="And this comment has">
-            <Radio checked={!anyWord} onSelect={() => set({ anyWord: false })} label="a specific word or words">
+          <Section title={`And this ${where} has`}>
+            <Radio checked={!anyWord || s.type === "dm_keyword"} onSelect={() => set({ anyWord: false })} label="a specific word or words">
               <input
                 className={field}
                 placeholder="Enter a word or multiple"
@@ -373,7 +430,8 @@ export function CompactEditor({
                 ))}
               </div>
             </Radio>
-            <Radio checked={anyWord} onSelect={() => set({ anyWord: true })} label="any word" />
+            {s.type !== "dm_keyword" && <Radio checked={anyWord} onSelect={() => set({ anyWord: true })} label="any word" />}
+            {isComment && (
             <Block>
               <div className="flex items-center justify-between gap-3 text-[15px] text-zinc-800">
                 reply to their comments under the post
@@ -388,8 +446,16 @@ export function CompactEditor({
                 </div>
               )}
             </Block>
+            )}
           </Section>
         </div>
+        )}
+
+        {s.type && triggerOnly && (
+          <p className="rounded-xl bg-[#f3f3f3] p-4 text-sm text-zinc-600">This automation is longer than Compact can show, so what it sends is set up in Node. Switch to Node to change the messages.</p>
+        )}
+
+        {s.type && !triggerOnly && (
 
         <div onFocus={() => setTab("dm")} onClick={() => setTab("dm")} className={cn("flex flex-col", s.opening.on ? "gap-10" : "gap-3")}>
           <Section title="They will get">
@@ -433,11 +499,12 @@ export function CompactEditor({
             </Block>
           </Section>
         </div>
+        )}
       </div>
 
       <div className="relative flex flex-1 flex-col bg-[#f3f3f3]">
         <div className="flex items-center justify-between px-8 pt-6">
-          <span className="text-zinc-500">Preview</span>
+          <span className="text-zinc-500">{triggerOnly ? "" : "Preview"}</span>
           <div className="flex items-center gap-3">
             {msg?.error && <span className="max-w-sm text-sm text-red-600">{msg.error}</span>}
             {msg?.ok && !pending && <span data-saved className="text-sm text-emerald-700">{msg.ok}</span>}
@@ -455,8 +522,16 @@ export function CompactEditor({
             )}
           </div>
         </div>
+        {triggerOnly && (
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 px-8 text-center text-zinc-500">
+            <Send className="size-6" />
+            <p>When this happens, it sends the messages you built in Node.</p>
+          </div>
+        )}
+        {!triggerOnly && (
         <div className="flex flex-1 flex-col items-center justify-center gap-5 overflow-y-auto py-6">
-          <Phone tab={tab} s={s} post={post} account={account} />
+          <Phone tab={shownTab} s={s} post={post} account={account} />
+          {isComment && (
           <div className="flex rounded-full bg-[#e4e4e4] p-1 text-sm">
             {(["post", "comments", "dm"] as Tab[]).map((t) => (
               <button key={t} type="button" onClick={() => setTab(t)} className={cn("rounded-full px-4 py-1.5", tab === t ? "bg-white font-medium text-zinc-900 shadow-sm" : "text-zinc-600")}>
@@ -464,7 +539,9 @@ export function CompactEditor({
               </button>
             ))}
           </div>
+          )}
         </div>
+        )}
       </div>
 
       {modal && (
