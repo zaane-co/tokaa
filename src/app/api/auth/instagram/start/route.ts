@@ -8,6 +8,6 @@ export async function GET() {
   if (!(await currentUser())) return new Response("Unauthorized", { status: 401 });
   const state = randomBytes(24).toString("base64url");
   const res = NextResponse.redirect(authorizeUrl(state));
-  res.cookies.set("ig_oauth_state", state, { httpOnly: true, secure: true, sameSite: "lax", maxAge: 600, path: "/" });
+  res.cookies.set("ig_oauth_state", state, { httpOnly: true, secure: true, sameSite: "lax", maxAge: 1800, path: "/" });
   return res;
 }
