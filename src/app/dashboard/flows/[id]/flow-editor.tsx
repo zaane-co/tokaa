@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import type { StepType } from "@/lib/supabase/types";
 import type { EditorStep } from "@/app/dashboard/actions";
 import { DEFAULTS, STEP_LABELS, StepFields } from "./step-fields";
-import { FlowCanvas, autoLayout, type CanvasStep, type TriggerInfo } from "./flow-canvas";
+import { FlowCanvas, ICONS, autoLayout, type CanvasStep, type TriggerInfo } from "./flow-canvas";
 
 const newId = () => crypto.randomUUID();
 
@@ -59,15 +59,15 @@ export function FlowEditor({
       const anyPinned = s.some((st) => st.pos);
       const auto = autoLayout(s);
       const anchor = index >= 0 ? s[index].pos ?? auto[index] : { x: 0, y: 0 };
-      const shift = 220;
+      const shift = 400;
       const step: CanvasStep = {
         id,
         type,
         content: structuredClone(DEFAULTS[type]),
-        pos: anyPinned ? { x: anchor.x, y: anchor.y + (index >= 0 ? shift : 170) } : null,
+        pos: anyPinned ? { x: anchor.x + shift, y: anchor.y } : null,
       };
-      // Push later pinned steps down to make room.
-      const rest = s.slice(index + 1).map((st) => (st.pos ? { ...st, pos: { x: st.pos.x, y: st.pos.y + shift } } : st));
+      // Push later pinned steps right to make room.
+      const rest = s.slice(index + 1).map((st) => (st.pos ? { ...st, pos: { x: st.pos.x + shift, y: st.pos.y } } : st));
       return [...s.slice(0, index + 1), step, ...rest];
     });
     setSelectedId(id);
@@ -94,7 +94,7 @@ export function FlowEditor({
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Flow name"><Input value={name} onChange={(e) => { setName(e.target.value); setStatus({ error: null, dirty: true }); }} className="w-72" /></Field>
           <div className="flex rounded-lg border p-0.5">
-            {([["canvas", "Canvas", LayoutGrid], ["list", "List", List]] as const).map(([v, label, Icon]) => (
+            {([["canvas", "Node", LayoutGrid], ["list", "Compact", List]] as const).map(([v, label, Icon]) => (
               <button
                 key={v}
                 type="button"
@@ -121,8 +121,27 @@ export function FlowEditor({
       </div>
 
       {view === "canvas" ? (
-        <div className="flex h-[calc(100vh-230px)] min-h-[520px] overflow-hidden rounded-xl border">
+        <div className="dark flex h-[calc(100vh-230px)] min-h-[520px] overflow-hidden rounded-2xl border border-[#1c2230] bg-[#0b0e14] text-foreground">
           <div className="relative flex-1">
+            {/* Floating step bar, like the reference's bottom toolbar: adds a step at the end. */}
+            <div className="absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-2xl border border-[#232a36] bg-[#11151d] p-1.5 shadow-2xl">
+              <span className="flex size-10 items-center justify-center rounded-xl bg-[#3b82f6] text-white"><Plus className="size-5" /></span>
+              {(Object.keys(STEP_LABELS) as StepType[]).map((t) => {
+                const Icon = ICONS[t];
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    title={`Add ${STEP_LABELS[t]}`}
+                    aria-label={`Add ${STEP_LABELS[t]}`}
+                    onClick={() => insertAfter(steps.length - 1, t)}
+                    className="flex size-10 items-center justify-center rounded-xl text-zinc-400 hover:bg-[#1c2230] hover:text-white"
+                  >
+                    <Icon className="size-[18px]" />
+                  </button>
+                );
+              })}
+            </div>
             <FlowCanvas
               steps={steps}
               triggers={triggers}
@@ -133,8 +152,8 @@ export function FlowEditor({
             />
           </div>
           {selected && (
-            <aside className="flex w-[420px] shrink-0 flex-col border-l bg-background">
-              <div className="flex items-center justify-between border-b px-4 py-3">
+            <aside className="flex w-[420px] shrink-0 flex-col border-l border-[#1c2230] bg-[#11151d]">
+              <div className="flex items-center justify-between border-b border-[#1c2230] px-4 py-3">
                 <span className="text-sm font-medium">{selectedIndex + 1}. {STEP_LABELS[selected.type]}</span>
                 <div className="flex gap-1">
                   <Button size="icon-sm" variant="ghost" disabled={selectedIndex === 0} onClick={() => move(selectedIndex, -1)} aria-label="Move earlier"><ArrowUp /></Button>
