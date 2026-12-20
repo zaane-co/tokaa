@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
-import { selectedAccount } from "@/lib/accounts";
+import { accountToken, selectedAccount } from "@/lib/accounts";
+import { listMedia, type IgMedia } from "@/lib/meta/media";
+import { MetaApiError } from "@/lib/meta/client";
 import { db } from "@/lib/supabase/admin";
 import { deleteTrigger, saveTrigger } from "@/app/dashboard/actions";
 import { NoAccount, PageHeader } from "@/components/dashboard/no-account";
@@ -18,6 +20,18 @@ export default async function TriggerPage({ params, searchParams }: { params: Pr
   ]);
   if (!isNew && !trigger) notFound();
 
+  // Posts for the picker. A failure leaves "Any post or reel" usable.
+  let media: IgMedia[] = [];
+  let mediaError: string | null = null;
+  const { data: account } = await db().from("connected_accounts").select("*").eq("id", current.id).single();
+  if (account) {
+    try {
+      media = await listMedia(accountToken(account), account.instagram_account_id, 48);
+    } catch (err) {
+      mediaError = err instanceof MetaApiError ? err.describe() : "Could not load your posts.";
+    }
+  }
+
   return (
     <div>
       <PageHeader title={isNew ? "Add a trigger" : "Edit trigger"}>
@@ -26,7 +40,7 @@ export default async function TriggerPage({ params, searchParams }: { params: Pr
         )}
       </PageHeader>
       {!flows?.length && <p className="mb-4 text-sm text-muted-foreground">Create an automation first: a trigger needs something to start.</p>}
-      <TriggerForm trigger={trigger} defaultFlow={defaultFlow} flows={flows ?? []} action={saveTrigger.bind(null, isNew ? null : id)} />
+      <TriggerForm trigger={trigger} defaultFlow={defaultFlow} flows={flows ?? []} media={media} mediaError={mediaError} action={saveTrigger.bind(null, isNew ? null : id)} />
     </div>
   );
 }

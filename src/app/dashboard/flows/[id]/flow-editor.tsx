@@ -13,6 +13,7 @@ import { DEFAULTS, STEP_LABELS, StepFields } from "./step-fields";
 import { FlowCanvas, ICONS, autoLayout, type CanvasStep, type OtherTrigger, type TriggerInfo } from "./flow-canvas";
 import { CompactEditor, draftPayload, draftSteps, draftWithSteps, fitsCompact, makeDraft, type Account, type Draft } from "./compact-editor";
 import type { IgMedia } from "@/lib/meta/media";
+import { mediaThumb } from "@/components/dashboard/post-picker";
 import type { Trigger } from "@/lib/supabase/types";
 
 const newId = () => crypto.randomUUID();
@@ -117,7 +118,7 @@ export function FlowEditor({
   const compactOk = !hasOtherTriggers && fitsCompact(steps);
 
   // The node view's trigger card reflects the compact form, saved or not.
-  const canvasTriggers: TriggerInfo[] =
+  const canvasTriggers: TriggerInfo[] = (
     draftTouched && compactOk
       ? [
           ...triggers.filter((t) => t.type !== "comment_keyword"),
@@ -128,9 +129,14 @@ export function FlowEditor({
             keywords: draft.anyWord ? [] : draft.keywordText.split(",").map((k) => k.trim()).filter(Boolean),
             is_active: draft.live,
             unsaved: status.dirty,
+            post_id: draft.anyPost ? null : draft.postId,
           },
         ]
-      : triggers;
+      : triggers
+  ).map((t) => {
+    const m = t.post_id ? media.find((x) => x.id === t.post_id) : undefined;
+    return { ...t, thumb: m ? mediaThumb(m) : undefined };
+  });
 
   const switchView = (v: "canvas" | "list") => {
     if (v === view) return;

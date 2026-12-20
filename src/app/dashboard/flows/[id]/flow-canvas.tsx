@@ -28,7 +28,7 @@ import type { StepType } from "@/lib/supabase/types";
 export type CanvasStep = EditorStep & { id: string };
 export type OtherTrigger = { id: string; type: string; keywords: string[]; is_active: boolean; flowName: string | null };
 
-export type TriggerInfo = { id: string; name: string | null; type: string; keywords: string[]; is_active: boolean; unsaved?: boolean };
+export type TriggerInfo = { id: string; name: string | null; type: string; keywords: string[]; is_active: boolean; unsaved?: boolean; post_id?: string | null; thumb?: string };
 
 export const ICONS: Record<StepType, typeof MessageSquare> = {
   message: MessageSquare,
@@ -264,6 +264,15 @@ function TriggerNode({ id, data }: NodeProps<Node<TriggerNodeData>>) {
                 )}
               </p>
               <p className={cn("text-[13px] text-zinc-100", !t.is_active && "text-zinc-500")}>{t.keywords.length ? t.keywords.join(", ") : "Anything"}</p>
+              {t.type === "comment_keyword" && (
+                <div className="mt-2 flex items-center gap-2 text-[11px] text-zinc-400">
+                  {t.thumb ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- Instagram CDN thumbnail
+                    <img src={t.thumb} alt="" className="h-10 w-8 rounded-md object-cover" />
+                  ) : null}
+                  {t.post_id ? "On this post" : "On any post or reel"}
+                </div>
+              )}
             </div>
           ))
         )}

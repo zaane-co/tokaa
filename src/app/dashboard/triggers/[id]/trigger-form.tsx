@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, Select, Textarea } from "@/components/ui/native";
 import type { Trigger } from "@/lib/supabase/types";
+import type { IgMedia } from "@/lib/meta/media";
+import { PostPicker } from "@/components/dashboard/post-picker";
 
 const TYPES = [
   ["comment_keyword", "Comment keyword: someone comments a keyword on a post"],
@@ -19,10 +21,14 @@ export function TriggerForm({
   trigger,
   defaultFlow,
   flows,
+  media,
+  mediaError,
   action,
 }: {
   trigger: Trigger | null;
   defaultFlow?: string;
+  media: IgMedia[];
+  mediaError: string | null;
   flows: { id: string; name: string }[];
   action: (prev: FormState, fd: FormData) => Promise<FormState>;
 }) {
@@ -54,17 +60,17 @@ export function TriggerForm({
       {!usesKeywords && <input type="hidden" name="match_type" value="contains" />}
       {type === "comment_keyword" && (
         <>
-          <Field label="Post ID (optional)" hint="Leave empty to watch every post and reel. The media ID appears in Logs once someone comments.">
-            <Input name="post_id" defaultValue={trigger?.post_id ?? ""} placeholder="Any post" />
+          <Field label="Which post or reel">
+            <PostPicker name="post_id" media={media} mediaError={mediaError} defaultValue={trigger?.post_id ?? null} />
           </Field>
           <Field label="Public replies (optional)" hint="One per line. A random one is posted under the comment. Supports {first_name} and {username}.">
             <Textarea name="public_replies" defaultValue={trigger?.public_replies.join("\n") ?? ""} placeholder={"Check your DMs!\nSent it to your inbox {first_name}"} />
           </Field>
         </>
       )}
-      <Field label="Flow to start">
+      <Field label="Automation to start">
         <Select name="flow_id" defaultValue={trigger?.flow_id ?? defaultFlow ?? ""}>
-          <option value="" disabled>Pick a flow</option>
+          <option value="" disabled>Pick an automation</option>
           {flows.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
         </Select>
       </Field>
