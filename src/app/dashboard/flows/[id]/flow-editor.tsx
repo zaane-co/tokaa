@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { ArrowDown, ArrowUp, LayoutGrid, List, Plus, Trash2, Wand2, X } from "lucide-react";
 import { saveCompact, saveFlow } from "@/app/dashboard/actions";
 import { Button } from "@/components/ui/button";
@@ -101,10 +101,13 @@ export function FlowEditor({
     setStatus({ error: null, dirty: true });
   }, []);
 
+  const leaving = useRef(false);
   // Ask before leaving with unsaved work.
   useEffect(() => {
     if (!status.dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    const warn = (e: BeforeUnloadEvent) => {
+      if (!leaving.current) e.preventDefault();
+    };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [status.dirty]);
@@ -138,18 +141,33 @@ export function FlowEditor({
     setView(v);
   };
 
-  const save = () =>
-    start(async () => {
-      // A comment automation also saves its trigger (post, keywords, replies).
-      if (compactOk && (draftTouched || commentTrigger)) {
-        const built = draftPayload(draftWithSteps(draft, steps), name, draft.live);
-        if ("error" in built) return setStatus({ error: built.error, dirty: true });
-        const res = await saveCompact(flowId, built.input);
-        if (!res.error) setDraftState((d) => ({ ...d, triggerId: res.triggerId ?? d.triggerId }));
-        return setStatus({ error: res.error, saved: !res.error });
+  /** Saves everything; true when it worked. */
+  const persist = async (): Promise<boolean> => {
+    // A comment automation also saves its trigger (post, keywords, replies).
+    if (compactOk && (draftTouched || commentTrigger)) {
+      const built = draftPayload(draftWithSteps(draft, steps), name, draft.live);
+      if ("error" in built) {
+        setStatus({ error: built.error, dirty: true });
+        return false;
       }
-      const res = await saveFlow(flowId, name, steps);
-      setStatus({ error: res.error, saved: !res.error });
+      const res = await saveCompact(flowId, built.input);
+      if (!res.error) setDraftState((d) => ({ ...d, triggerId: res.triggerId ?? d.triggerId }));
+      setStatus({ error: res.error, saved: !res.error, dirty: !!res.error });
+      return !res.error;
+    }
+    const res = await saveFlow(flowId, name, steps);
+    setStatus({ error: res.error, saved: !res.error, dirty: !!res.error });
+    return !res.error;
+  };
+
+  const save = () => start(async () => void (await persist()));
+
+  // Opening a trigger page saves first, so nothing is lost and no leave prompt shows.
+  const navigateSaving = (href: string) =>
+    start(async () => {
+      if (status.dirty && !(await persist())) return;
+      leaving.current = true;
+      window.location.href = href;
     });
 
   const selectedIndex = steps.findIndex((s) => s.id === selectedId);
@@ -211,6 +229,7 @@ export function FlowEditor({
             </div>
             <FlowCanvas
               flowId={flowId}
+              onNavigate={navigateSaving}
               steps={steps}
               triggers={canvasTriggers}
               selectedId={selectedId}

@@ -159,7 +159,11 @@ export async function saveFlow(flowId: string, name: string, steps: EditorStep[]
     const parsed = schema.safeParse(content);
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
-      return { error: `Step ${i + 1} (${s.type}): ${issue?.path.join(".") || "content"} ${issue?.message ?? "is invalid"}` };
+      const label = { message: "Message", buttons: "Buttons", follow_gate: "Follow gate", delay: "Delay", add_tag: "Add tag", capture_input: "Ask a question" }[s.type];
+      if (issue?.code === "too_small" && issue.path.length === 1) {
+        return { error: `Step ${i + 1} (${label}) is empty. Fill it in or delete it, then save.` };
+      }
+      return { error: `Step ${i + 1} (${label}): ${issue?.path.join(".") || "content"} ${issue?.message ?? "is invalid"}` };
     }
     rows.push({ id: s.id && /^[0-9a-f-]{36}$/.test(s.id) ? s.id : randomUUID(), account_id: account.id, flow_id: flowId, position: i, type: s.type, content: parsed.data as Json, canvas_position: s.pos ? { x: Math.round(s.pos.x), y: Math.round(s.pos.y) } : null });
   }
@@ -255,7 +259,7 @@ export async function saveCompact(flowId: string, input: CompactInput): Promise<
       : { id: input.link.stepId, type: "message", content: { text: input.link.text, quick_replies: [] } },
   );
   const saved = await saveFlow(flowId, input.name, steps);
-  if (saved.error) return { error: saved.error.replace(/^Step 1 \(buttons\)/, input.opening.on ? "Opening DM" : "DM with a link").replace(/^Step 2 \(\w+\)/, "DM with a link") };
+  if (saved.error) return { error: saved.error.replace(/^Step 1 \([\w ]+\)/, input.opening.on ? "The opening DM" : "The DM with a link").replace(/^Step 2 \([\w ]+\)/, "The DM with a link") };
 
   const keywords = input.keywords.map((k) => k.trim()).filter(Boolean);
   const row = {
