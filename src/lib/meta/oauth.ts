@@ -1,7 +1,7 @@
 import "server-only";
 import { metaEnv } from "@/lib/env";
 import { graph, MetaApiError } from "@/lib/meta/client";
-import { GRAPH_API_VERSION, WEBHOOK_FIELDS } from "@/lib/meta/config";
+import { WEBHOOK_FIELDS } from "@/lib/meta/config";
 
 /**
  * Instagram API with Unified login (Facebook Login for Business with a
