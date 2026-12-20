@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, AtSign, Settings, Users, Workflow } from "lucide-react";
+import { Activity, AtSign, CalendarClock, Settings, Users, Workflow } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const links = [
   ["Automations", "/dashboard/flows", Workflow],
+  ["Scheduler", "/dashboard/posts", CalendarClock],
   ["Contacts", "/dashboard/contacts", Users],
   ["Activity", "/dashboard/logs", Activity],
   ["Settings", "/dashboard/settings", Settings],

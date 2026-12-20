@@ -124,6 +124,25 @@ export type ScheduledJob = {
   created_at: string;
 };
 
+export type PostMedia = { url: string; path: string; type: "image" | "video" };
+
+export type ScheduledPost = {
+  id: string;
+  account_id: string;
+  kind: "post" | "reel" | "story";
+  caption: string;
+  media: PostMedia[];
+  publish_at: string;
+  status: "draft" | "scheduled" | "publishing" | "published" | "failed";
+  container_id: string | null;
+  ig_media_id: string | null;
+  permalink: string | null;
+  attempts: number;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type ProcessedEventKey = { account_id: string; event_key: string; created_at: string };
 
 export type Database = {
@@ -139,6 +158,7 @@ export type Database = {
       webhook_events: Table<WebhookEvent, "raw">;
       scheduled_jobs: Table<ScheduledJob, "account_id" | "contact_id" | "flow_id" | "step_id" | "run_at">;
       processed_event_keys: Table<ProcessedEventKey, "account_id" | "event_key">;
+      scheduled_posts: Table<ScheduledPost, "account_id" | "kind" | "publish_at">;
     };
     Views: { [_ in never]: never };
     Functions: { [_ in never]: never };
