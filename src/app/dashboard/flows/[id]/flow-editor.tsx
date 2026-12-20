@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { ArrowDown, ArrowUp, LayoutGrid, List, Plus, Trash2, Wand2, X } from "lucide-react";
-import { saveCompact, saveFlow } from "@/app/dashboard/actions";
+import { attachTrigger, saveCompact, saveFlow } from "@/app/dashboard/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/native";
@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import type { StepType } from "@/lib/supabase/types";
 import type { EditorStep } from "@/app/dashboard/actions";
 import { DEFAULTS, STEP_LABELS, StepFields } from "./step-fields";
-import { FlowCanvas, ICONS, autoLayout, type CanvasStep, type TriggerInfo } from "./flow-canvas";
+import { FlowCanvas, ICONS, autoLayout, type CanvasStep, type OtherTrigger, type TriggerInfo } from "./flow-canvas";
 import { CompactEditor, draftPayload, draftSteps, draftWithSteps, fitsCompact, makeDraft, type Account, type Draft } from "./compact-editor";
 import type { IgMedia } from "@/lib/meta/media";
 import type { Trigger } from "@/lib/supabase/types";
@@ -24,6 +24,7 @@ export function FlowEditor({
   triggers,
   commentTrigger,
   hasOtherTriggers,
+  otherTriggers,
   media,
   mediaError,
   account,
@@ -35,6 +36,7 @@ export function FlowEditor({
   triggers: TriggerInfo[];
   commentTrigger: Trigger | null;
   hasOtherTriggers: boolean;
+  otherTriggers: OtherTrigger[];
   media: IgMedia[];
   mediaError: string | null;
   account: Account;
@@ -162,6 +164,16 @@ export function FlowEditor({
 
   const save = () => start(async () => void (await persist()));
 
+  // Using an existing trigger: save, point it here, then reload to show it.
+  const useTrigger = (triggerId: string) =>
+    start(async () => {
+      if (status.dirty && !(await persist())) return;
+      const res = await attachTrigger(triggerId, flowId);
+      if (res.error) return setStatus({ error: res.error });
+      leaving.current = true;
+      window.location.reload();
+    });
+
   // Opening a trigger page saves first, so nothing is lost and no leave prompt shows.
   const navigateSaving = (href: string) =>
     start(async () => {
@@ -230,6 +242,8 @@ export function FlowEditor({
             <FlowCanvas
               flowId={flowId}
               onNavigate={navigateSaving}
+              otherTriggers={otherTriggers}
+              onUseTrigger={useTrigger}
               steps={steps}
               triggers={canvasTriggers}
               selectedId={selectedId}

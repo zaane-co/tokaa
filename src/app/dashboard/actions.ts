@@ -283,3 +283,14 @@ export async function saveCompact(flowId: string, input: CompactInput): Promise<
   revalidatePath("/dashboard/triggers");
   return { error: null, triggerId: data.id };
 }
+
+/** Points an existing trigger at this automation (a trigger starts one automation). */
+export async function attachTrigger(triggerId: string, flowId: string): Promise<{ error: string | null }> {
+  const account = await ctx();
+  const { data: flow } = await db().from("flows").select("id").eq("id", flowId).eq("account_id", account.id).maybeSingle();
+  if (!flow) return { error: "Automation not found." };
+  const { error } = await db().from("triggers").update({ flow_id: flowId }).eq("id", triggerId).eq("account_id", account.id);
+  if (error) return { error: error.message };
+  revalidatePath("/dashboard/flows");
+  return { error: null };
+}

@@ -18,6 +18,10 @@ export default async function FlowPage({ params }: { params: Promise<{ id: strin
     db().from("connected_accounts").select("*").eq("id", current.id).single(),
   ]);
   if (!flow) notFound();
+  const [{ data: others }, { data: flowNames }] = await Promise.all([
+    db().from("triggers").select("id, type, keywords, is_active, flow_id").eq("account_id", current.id).order("created_at"),
+    db().from("flows").select("id, name").eq("account_id", current.id),
+  ]);
 
   // Posts for the "specific post or reel" picker. A failure only hides the picker.
   let media: IgMedia[] = [];
@@ -44,6 +48,13 @@ export default async function FlowPage({ params }: { params: Promise<{ id: strin
       triggers={triggers ?? []}
       commentTrigger={(triggers ?? []).find((t) => t.type === "comment_keyword") ?? null}
       hasOtherTriggers={(triggers ?? []).some((t) => t.type !== "comment_keyword")}
+      otherTriggers={(others ?? []).filter((t) => t.flow_id !== flow.id).map((t) => ({
+        id: t.id,
+        type: t.type,
+        keywords: t.keywords,
+        is_active: t.is_active,
+        flowName: flowNames?.find((f) => f.id === t.flow_id)?.name ?? null,
+      }))}
       media={media}
       mediaError={mediaError}
       account={{ username: current.username ?? "you", picture: current.profile_picture_url }}

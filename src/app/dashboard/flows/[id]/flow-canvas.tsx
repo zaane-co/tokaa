@@ -26,6 +26,8 @@ import type { EditorStep } from "@/app/dashboard/actions";
 import type { StepType } from "@/lib/supabase/types";
 
 export type CanvasStep = EditorStep & { id: string };
+export type OtherTrigger = { id: string; type: string; keywords: string[]; is_active: boolean; flowName: string | null };
+
 export type TriggerInfo = { id: string; name: string | null; type: string; keywords: string[]; is_active: boolean; unsaved?: boolean };
 
 export const ICONS: Record<StepType, typeof MessageSquare> = {
@@ -60,7 +62,7 @@ const GAP_X = 120;
 const LINK = "#3b82f6";
 
 type StepNodeData = { step: CanvasStep; index: number; selected: boolean; last: boolean; onAdd: (type: StepType) => void };
-type TriggerNodeData = { triggers: TriggerInfo[]; flowId: string; onNavigate: (href: string) => void; onAdd: (type: StepType) => void; empty: boolean };
+type TriggerNodeData = { triggers: TriggerInfo[]; flowId: string; onNavigate: (href: string) => void; others: OtherTrigger[]; onUse: (id: string) => void; onAdd: (type: StepType) => void; empty: boolean };
 
 /** Left to right, with a gentle stagger so the links curve like the reference. */
 export function autoLayout(steps: CanvasStep[]): { x: number; y: number }[] {
@@ -202,6 +204,41 @@ function StepNode({ id, data }: NodeProps<Node<StepNodeData>>) {
   );
 }
 
+function AddTrigger({ id, data }: { id: string; data: TriggerNodeData }) {
+  const [open, setOpen] = useState(false);
+  const item = "flex w-full flex-col items-start rounded-lg px-3 py-2 text-left hover:bg-[#1c2230]";
+  return (
+    <>
+      <button
+        type="button"
+        onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}
+        className="nodrag flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#2b3342] py-2 text-xs text-zinc-400 hover:border-[#3b82f6] hover:text-white"
+      >
+        <Plus className="size-3.5" /> Add trigger
+      </button>
+      <NodeToolbar nodeId={id} isVisible={open} position={Position.Bottom} align="start" offset={8}>
+        <div className="nodrag nopan flex max-h-80 w-80 flex-col overflow-y-auto rounded-xl border border-[#262d3a] bg-[#11151d] p-1 shadow-xl">
+          {data.others.length > 0 && <p className="px-3 pt-2 pb-1 text-[11px] text-zinc-500">Use an existing trigger</p>}
+          {data.others.map((t) => (
+            <button key={t.id} type="button" className={item} onClick={(e) => { e.stopPropagation(); setOpen(false); data.onUse(t.id); }}>
+              <span className="text-sm text-zinc-100">
+                {TRIGGER_TEXT[t.type] ?? t.type}{t.keywords.length ? `: ${t.keywords.join(", ")}` : ""}
+              </span>
+              <span className="text-[11px] text-zinc-500">
+                {t.flowName ? `Moves it from "${t.flowName}"` : "Not used by any automation"}{t.is_active ? "" : " · off"}
+              </span>
+            </button>
+          ))}
+          {data.others.length > 0 && <span className="my-1 h-px bg-[#262d3a]" />}
+          <button type="button" className={item} onClick={(e) => { e.stopPropagation(); setOpen(false); data.onNavigate(`/dashboard/triggers/new?flow=${data.flowId}`); }}>
+            <span className="flex items-center gap-1.5 text-sm text-zinc-100"><Plus className="size-3.5" /> Create a new trigger</span>
+          </button>
+        </div>
+      </NodeToolbar>
+    </>
+  );
+}
+
 function TriggerNode({ id, data }: NodeProps<Node<TriggerNodeData>>) {
   return (
     <div className={cn(card, "border-[#232a36]")} style={{ width: NODE_WIDTH }}>
@@ -230,9 +267,7 @@ function TriggerNode({ id, data }: NodeProps<Node<TriggerNodeData>>) {
             </div>
           ))
         )}
-        <button type="button" onClick={(e) => { e.stopPropagation(); data.onNavigate(`/dashboard/triggers/new?flow=${data.flowId}`); }} className="nodrag flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#2b3342] py-2 text-xs text-zinc-400 hover:border-[#3b82f6] hover:text-white">
-          <Plus className="size-3.5" /> Add trigger
-        </button>
+        <AddTrigger id={id} data={data} />
       </div>
       <Handle type="source" position={Position.Right} className={port} />
       {data.empty && <EndPlus nodeId={id} onAdd={data.onAdd} always />}
@@ -288,12 +323,16 @@ export function FlowCanvas({
   selectedId,
   onSelect,
   onNavigate,
+  otherTriggers,
+  onUseTrigger,
   onInsertAfter,
   onMove,
 }: {
   flowId: string;
   /** Leave the editor (to a trigger page), saving first. */
   onNavigate: (href: string) => void;
+  otherTriggers: OtherTrigger[];
+  onUseTrigger: (id: string) => void;
   steps: CanvasStep[];
   triggers: TriggerInfo[];
   selectedId: string | null;
@@ -311,7 +350,7 @@ export function FlowCanvas({
         id: "trigger",
         type: "trigger",
         position: { x: 0, y: 0 },
-        data: { triggers, flowId, onNavigate, empty: steps.length === 0, onAdd: (t: StepType) => onInsertAfter(-1, t) },
+        data: { triggers, flowId, onNavigate, others: otherTriggers, onUse: onUseTrigger, empty: steps.length === 0, onAdd: (t: StepType) => onInsertAfter(-1, t) },
         draggable: false,
         selectable: false,
       },
@@ -324,7 +363,7 @@ export function FlowCanvas({
     ];
     // Keep React Flow's measured sizes so nodes don't flicker on every edit.
     setNodes((prev) => built.map((n) => ({ ...n, measured: prev.find((p) => p.id === n.id)?.measured })));
-  }, [flowId, onNavigate, steps, triggers, selectedId, onInsertAfter, setNodes]);
+  }, [flowId, onNavigate, otherTriggers, onUseTrigger, steps, triggers, selectedId, onInsertAfter, setNodes]);
 
   const chain = ["trigger", ...steps.map((s) => s.id)];
   const edges: Edge<LinkData>[] = chain.slice(0, -1).map((src, i) => ({
