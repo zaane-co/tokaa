@@ -1,4 +1,4 @@
-# IG DM Automation
+# TOKAA
 
 Internal Instagram DM automation tool (a ManyChat alternative): comment-to-DM, button flows, follow gates, DM keywords, welcome messages, story triggers, delays, contacts and logs, across multiple Instagram accounts.
 

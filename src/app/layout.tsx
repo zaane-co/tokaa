@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "IG DM Automation",
+  title: "TOKAA",
   description: "Internal Instagram DM automation",
 };
 

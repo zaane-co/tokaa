@@ -12,7 +12,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <div className="flex flex-1 flex-col">
       <header className="flex items-center justify-between gap-4 border-b px-6 py-3">
         <div className="flex items-center gap-4">
-          <span className="font-semibold">IG DM Automation</span>
+          <span className="font-semibold">TOKAA</span>
           <AccountSwitcher accounts={accounts} current={current?.id ?? null} action={switchAccount} />
         </div>
         <div className="flex items-center gap-4 text-sm">
