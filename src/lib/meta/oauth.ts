@@ -93,6 +93,17 @@ export async function listInstagramAccounts(token: string): Promise<{ accounts: 
     return list;
   });
 
+  // System-user tokens (Unified login): the Pages shared during login are
+  // assigned to the system user; each carries its linked Instagram account.
+  // Verified against the live API on 2026-12-20.
+  if (found.size === 0) await attempt("assigned_pages", async () => {
+    const r = await graph<{ data: { instagram_business_account?: IgAccount }[] }>("/me/assigned_pages", {
+      token,
+      query: { fields: `instagram_business_account{${IG_FIELDS}}` },
+    });
+    return r.data.map((p) => p.instagram_business_account).filter((a): a is IgAccount => !!a);
+  });
+
   if (found.size === 0) await attempt("pages", async () => {
     const r = await graph<{ data: { instagram_business_account?: IgAccount }[] }>("/me/accounts", {
       token,
