@@ -1,0 +1,62 @@
+/* TOKAA landing: near-black, thin lines, Zaane red. */
+.lp {
+  --bg: #050507;
+  --panel: #0b0b0f;
+  --line: #1c1c22;
+  --line2: #2a2a32;
+  --muted: #9a9aa6;
+  --dim: #6b6b76;
+  --red: #f00d46;
+  --red-hi: #ff4d73;
+  background: var(--bg);
+  color: #fff;
+  font-family: var(--font-geist-sans), sans-serif;
+}
+.lp .mono { font-family: var(--font-geist-mono), monospace; }
+.lp .wrap { width: 100%; padding-inline: clamp(20px, 8vw, 120px); }
+
+/* Eyebrow: two little squares and a mono label. */
+.lp .eyebrow { display: flex; align-items: center; gap: 8px; font-family: var(--font-geist-mono), monospace; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--red-hi); }
+.lp .eyebrow::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: var(--red); box-shadow: 9px 0 0 #6d0a22; margin-right: 9px; }
+
+.lp .btn { display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 24px; border-radius: 12px; font-weight: 500; font-size: 15px; transition: transform .2s, background .2s; }
+.lp .btn:hover { transform: translateY(-1px); }
+.lp .btn-red { background: var(--red); color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 10px 24px -12px rgba(240,13,70,.9); }
+.lp .btn-red:hover { background: #ff1f55; }
+.lp .btn-ghost { border: 1px solid var(--line2); color: #fff; background: #0a0a0d; }
+.lp .btn-ghost:hover { background: #121217; }
+
+/* Blur-in reveal on scroll. */
+.lp .reveal { opacity: 0; filter: blur(10px); transform: translateY(18px); transition: opacity .9s cubic-bezier(.2,.7,.2,1), filter .9s cubic-bezier(.2,.7,.2,1), transform .9s cubic-bezier(.2,.7,.2,1); }
+.lp .reveal.in { opacity: 1; filter: blur(0); transform: none; }
+@media (prefers-reduced-motion: reduce) { .lp .reveal { opacity: 1; filter: none; transform: none; transition: none; } }
+
+/* Hero glow and tile staircase. */
+.lp .hero-glow { background:
+  radial-gradient(60% 70% at 78% 55%, rgba(240,13,70,.55), transparent 70%),
+  radial-gradient(40% 50% at 92% 95%, rgba(255,110,140,.55), transparent 70%),
+  linear-gradient(180deg, #050507 0%, #0b0507 100%); }
+.lp .beam { position: absolute; top: 0; bottom: 0; width: 2px; background: linear-gradient(180deg, transparent, rgba(255,120,150,.5), transparent); filter: blur(1px); animation: beam 6s ease-in-out infinite; }
+@keyframes beam { 0%,100% { opacity: .15 } 50% { opacity: .7 } }
+.lp .tile { position: absolute; border: 1px solid rgba(255,255,255,.14); background: rgba(240,13,70,.18); display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,.85); transition: background .6s, border-color .6s, box-shadow .6s; }
+.lp .tile.on { background: rgba(255,255,255,.2); border-color: rgba(255,255,255,.75); box-shadow: 0 0 40px rgba(255,90,130,.55); color: #fff; }
+.lp .float-card { position: absolute; transition: left .9s cubic-bezier(.6,.05,.2,1), top .9s cubic-bezier(.6,.05,.2,1); background: rgba(240,13,70,.92); border: 1px solid rgba(255,255,255,.35); border-radius: 10px; padding: 8px 14px; box-shadow: 0 12px 30px -10px rgba(0,0,0,.6); white-space: nowrap; }
+
+/* Demo panel. */
+.lp .panel { border: 1px solid var(--line2); background: #08080b; border-radius: 22px; }
+.lp .stp { border: 1px solid var(--line2); background: #0c0c10; border-radius: 12px; transition: background .4s, border-color .4s; }
+.lp .stp.on { background: #24070f; border-color: var(--red); }
+.lp .stp .ic { background: #141419; border: 1px solid var(--line2); transition: background .4s; }
+.lp .stp.on .ic { background: var(--red); border-color: var(--red); }
+.lp .log-line { animation: logIn .5s ease both; }
+@keyframes logIn { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+.lp .pulse { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
+
+.lp .cell { border-color: var(--line2); }
+.lp .chip { border: 1px solid var(--line2); background: #0c0c10; border-radius: 10px; transition: border-color .3s, background .3s; }
+.lp .chip.on { border-color: var(--red); background: #24070f; }
+.lp .card-hover { transition: background .3s; }
+.lp .card-hover:hover { background: #0e0e13; }
+.lp .bar-on { animation: grow 1.2s ease both; transform-origin: left; }
+@keyframes grow { from { transform: scaleX(0) } to { transform: scaleX(1) } }
