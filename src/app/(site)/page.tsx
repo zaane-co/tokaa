@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, AtSign, CalendarDays, ChevronRight, Hand, Link2, Mail, MessageSquareText, Reply, Tag, UserPlus } from "lucide-react";
-import { Logo, LogoMark } from "@/components/brand";
+import { AtSign, CalendarDays, ChevronRight, Hand, Link2, Mail, MessageSquareText, Reply, Tag, UserPlus } from "lucide-react";
+import { LogoMark } from "@/components/brand";
 import { currentUser } from "@/lib/supabase/server";
 import { templateCatalog } from "@/lib/flows/library";
-import { DemoPanel, Faq, FollowCard, HeroTiles, KindChips, Reveal } from "./_landing/parts";
-import "./_landing/landing.css";
+import { DemoPanel, Faq, FollowCard, HeroTiles, KindChips, Reveal } from "../_landing/parts";
+import { ClosingCta, Head } from "../_landing/site";
 
 export const metadata = {
   title: "TOKAA · Turn Instagram comments into DMs",
@@ -32,38 +32,11 @@ const FAQ = [
   { q: "Can I schedule posts too?", a: "Yes. The content scheduler publishes posts, reels and stories to Instagram at the time you pick, with a calendar to see your week." },
 ];
 
-function Head({ eyebrow, title, intro }: { eyebrow: string; title: React.ReactNode; intro: string }) {
-  return (
-    <Reveal className="mb-14 grid items-end gap-6 lg:grid-cols-[1.5fr_1fr]">
-      <div>
-        <p className="eyebrow mb-5">{eyebrow}</p>
-        <h2 className="text-[clamp(36px,4vw,54px)] leading-[1.04] font-medium tracking-[-0.035em] [text-wrap:balance]">{title}</h2>
-      </div>
-      <p className="max-w-[460px] text-[19px] leading-relaxed text-[#9a9aa6] lg:justify-self-end">{intro}</p>
-    </Reveal>
-  );
-}
-
 export default async function Home() {
   if (await currentUser()) redirect("/dashboard");
 
   return (
-    <div className="lp min-h-screen">
-      {/* Header */}
-      <header className="fixed inset-x-0 top-0 z-50 border-b border-[#1c1c22] bg-[#050507]/70 backdrop-blur-xl">
-        <div className="wrap flex h-[72px] items-center justify-between">
-          <Link href="/" aria-label="TOKAA home"><Logo dark className="[&_svg]:h-6 [&>span]:text-[19px]" /></Link>
-          <nav className="hidden items-center gap-8 text-[15px] text-[#c9c9d1] md:flex">
-            <a href="#demo" className="hover:text-white">How it works</a>
-            <a href="#features" className="hover:text-white">Features</a>
-            <a href="#templates" className="hover:text-white">Automations</a>
-            <a href="#faq" className="hover:text-white">Questions</a>
-            <Link href="/login" className="hover:text-white">Log in</Link>
-          </nav>
-          <Link href="/login" className="btn btn-red !h-10 !px-5">Start free</Link>
-        </div>
-      </header>
-
+    <>
       {/* Hero */}
       <section className="hero-glow relative flex min-h-[100vh] items-center overflow-hidden border-b border-[#1c1c22] pt-[72px]">
         <span className="beam" style={{ left: "62%" }} />
@@ -231,48 +204,7 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* Final CTA */}
-      <section className="py-32">
-        <div className="wrap">
-          <Reveal className="hero-glow relative overflow-hidden rounded-3xl border border-[#2a2a32] px-8 py-20 md:px-16">
-            <div className="relative z-10 max-w-[560px]">
-              <p className="eyebrow mb-5">Get started</p>
-              <h2 className="text-[clamp(36px,4.2vw,56px)] leading-[1.04] font-medium tracking-[-0.035em]">Your next comment could be a customer.</h2>
-              <p className="mt-6 text-[19px] text-[#c9c9d1]">Connect Instagram, pick an automation and go live today.</p>
-              <Link href="/login" className="btn btn-red mt-9">Start for free <ArrowRight className="size-4" /></Link>
-            </div>
-            <div className="absolute inset-y-0 right-0 hidden w-[45%] grid-cols-5 grid-rows-4 lg:grid">
-              {Array.from({ length: 20 }).map((_, i) => (
-                <span key={i} className="border-t border-l border-white/10" style={{ background: `rgba(240,13,70,${0.06 + ((i * 7) % 5) * 0.06})` }} />
-              ))}
-            </div>
-          </Reveal>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="border-t border-[#1c1c22] py-16">
-        <div className="wrap flex flex-wrap items-start justify-between gap-10">
-          <div>
-            <Logo dark className="[&_svg]:h-6 [&>span]:text-[19px]" />
-            <p className="mt-4 text-[16px] text-[#9a9aa6]">Instagram comments into DMs, on autopilot.</p>
-          </div>
-          <div className="flex gap-16 text-[15px]">
-            <div className="flex flex-col gap-3">
-              <span className="mono text-[13px] text-[#6b6b76]">Product</span>
-              <a href="#demo" className="text-[#c9c9d1] hover:text-white">How it works</a>
-              <a href="#templates" className="text-[#c9c9d1] hover:text-white">Automations</a>
-              <Link href="/login" className="text-[#c9c9d1] hover:text-white">Log in</Link>
-            </div>
-            <div className="flex flex-col gap-3">
-              <span className="mono text-[13px] text-[#6b6b76]">Legal</span>
-              <Link href="/privacy" className="text-[#c9c9d1] hover:text-white">Privacy</Link>
-              <Link href="/data-deletion" className="text-[#c9c9d1] hover:text-white">Data deletion</Link>
-            </div>
-          </div>
-        </div>
-        <div className="wrap mt-14 border-t border-[#1c1c22] pt-6 text-[14px] text-[#6b6b76]">© 2026 TOKAA by Zaane</div>
-      </footer>
-    </div>
+      <ClosingCta />
+    </>
   );
 }

@@ -126,6 +126,21 @@ export type ScheduledJob = {
 
 export type PostMedia = { url: string; path: string; type: "image" | "video" };
 
+export type SitePostRow = {
+  id: string;
+  kind: "changelog" | "guide";
+  slug: string;
+  title: string;
+  summary: string;
+  body: string;
+  tag: string;
+  cover_url: string | null;
+  status: "draft" | "published";
+  published_at: string;
+  created_at: string;
+  updated_at: string;
+};
+
 export type ScheduledPost = {
   id: string;
   account_id: string;
@@ -159,6 +174,7 @@ export type Database = {
       scheduled_jobs: Table<ScheduledJob, "account_id" | "contact_id" | "flow_id" | "step_id" | "run_at">;
       processed_event_keys: Table<ProcessedEventKey, "account_id" | "event_key">;
       scheduled_posts: Table<ScheduledPost, "account_id" | "kind" | "publish_at">;
+      site_posts: Table<SitePostRow, "kind" | "slug" | "title">;
     };
     Views: { [_ in never]: never };
     Functions: { [_ in never]: never };

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, AtSign, CalendarClock, Settings, Users, Workflow } from "lucide-react";
+import { Activity, AtSign, CalendarClock, Globe, Settings, Users, Workflow } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const links = [
@@ -10,6 +10,7 @@ const links = [
   ["Scheduler", "/dashboard/posts", CalendarClock],
   ["Contacts", "/dashboard/contacts", Users],
   ["Activity", "/dashboard/logs", Activity],
+  ["Website", "/dashboard/site", Globe],
   ["Settings", "/dashboard/settings", Settings],
   ["Accounts", "/dashboard/accounts", AtSign],
 ] as const;
