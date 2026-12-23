@@ -109,6 +109,12 @@ export async function saveFlow(flowId: string, name: string, steps: EditorStep[]
     const schema = stepSchemas[s.type];
     if (!schema) return { error: `Step ${i + 1}: unknown type.` };
     const content = { ...s.content };
+    if (s.type === "buttons" && Array.isArray(content.buttons)) {
+      // "etivio.co" -> "https://etivio.co"
+      content.buttons = (content.buttons as { kind?: string; url?: string }[]).map((b) =>
+        b.kind === "url" && typeof b.url === "string" && b.url.trim() && !/^https?:\/\//i.test(b.url.trim()) ? { ...b, url: `https://${b.url.trim()}` } : b,
+      );
+    }
     if (s.type === "message" && Array.isArray(content.quick_replies)) {
       content.quick_replies = (content.quick_replies as string[]).map((q) => q.trim()).filter(Boolean);
     }
@@ -262,60 +268,46 @@ export async function attachTrigger(triggerId: string, flowId: string): Promise<
 // Ready-made automations ------------------------------------------------------
 
 /**
- * Builds an automation from a ready-made template: the flow, its steps (saved
- * through saveFlow so they are validated the same way) and its triggers.
+ * Creates an automation from a ready-made template, switched off, and opens
+ * it in the normal editor (Compact or Node) to fill in the link and go live.
+ * Steps are stored as they are: a link left empty is caught when saving.
  */
-export async function createFromTemplate(
-  key: string,
-  values: Record<string, string>,
-  live: boolean,
-): Promise<{ error: string | null; flowId?: string }> {
+export async function startFromTemplate(key: string) {
   const account = await ctx();
   const template = getTemplate(key);
-  if (!template) return { error: "That ready-made automation no longer exists." };
+  if (!template) throw new Error("That ready-made automation no longer exists.");
+  const built = template.build(Object.fromEntries(template.fields.map((f) => [f.key, f.value])));
 
-  const v: Record<string, string> = {};
-  for (const f of template.fields) {
-    const value = String(values[f.key] ?? "").trim();
-    if (!value) return { error: `${f.label} is empty.` };
-    if (f.kind === "url" && !/^https?:\/\/\S+\.\S+/.test(value)) return { error: `${f.label} must be a full web address starting with https://` };
-    if (f.max && value.length > f.max) return { error: `${f.label} is too long (${f.max} characters at most).` };
-    v[f.key] = value;
-  }
-
-  const built = template.build(v);
   const { data: flow, error } = await db()
     .from("flows")
     .insert({ account_id: account.id, name: template.name, template_key: template.key })
     .select("id")
     .single();
-  if (error || !flow) return { error: error?.message ?? "Could not create the automation." };
+  if (error || !flow) throw new Error(error?.message ?? "Could not create the automation.");
 
-  const saved = await saveFlow(flow.id, template.name, built.steps.map((s) => ({ type: s.type, content: s.content })));
-  if (saved.error) {
-    await db().from("flows").delete().eq("id", flow.id);
-    return { error: saved.error };
-  }
-
-  const { error: tErr } = await db()
-    .from("triggers")
-    .insert(
-      built.triggers.map((t) => ({
-        account_id: account.id,
-        type: t.type,
-        keywords: t.keywords,
-        match_type: "contains" as const,
-        post_id: null,
-        flow_id: flow.id,
-        public_replies: t.public_replies,
-        is_active: live,
-      })),
-    );
+  const { error: sErr } = await db()
+    .from("flow_steps")
+    .insert(built.steps.map((st, i) => ({ account_id: account.id, flow_id: flow.id, position: i, type: st.type, content: st.content as Json })));
+  const { error: tErr } = sErr
+    ? { error: sErr }
+    : await db()
+        .from("triggers")
+        .insert(
+          built.triggers.map((t) => ({
+            account_id: account.id,
+            type: t.type,
+            keywords: t.keywords,
+            match_type: "contains" as const,
+            post_id: null,
+            flow_id: flow.id,
+            public_replies: t.public_replies,
+            is_active: false,
+          })),
+        );
   if (tErr) {
     await db().from("flows").delete().eq("id", flow.id);
-    return { error: tErr.message };
+    throw new Error(tErr.message);
   }
-
   revalidatePath("/dashboard/flows");
-  return { error: null, flowId: flow.id };
+  redirect(`/dashboard/flows/${flow.id}`);
 }
