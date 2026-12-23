@@ -357,6 +357,8 @@ export function FlowEditor({
         <CompactEditor
           triggerOnly={triggerOnly}
           beforeSave={triggerOnly ? saveStepsOnly : undefined}
+          steps={triggerOnly ? steps : undefined}
+          onStepChange={update}
           flowId={flowId}
           name={name}
           draft={draft}

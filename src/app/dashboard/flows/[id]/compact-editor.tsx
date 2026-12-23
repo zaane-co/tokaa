@@ -3,13 +3,13 @@
 /* eslint-disable @next/next/no-img-element -- Instagram CDN images, not worth next/image config */
 
 import { useState, useTransition } from "react";
-import { AtSign, ChevronLeft, Hand, Heart, Link2, MessageCircle, MessageSquareText, Phone as PhoneIcon, Plus, Reply, Send, Video, X } from "lucide-react";
+import { AtSign, ChevronLeft, Clock, Hand, Heart, Link2, MessageCircle, MessageSquareText, Phone as PhoneIcon, Plus, Reply, Send, Tag, Video, X } from "lucide-react";
 import { saveCompact, type CompactInput } from "@/app/dashboard/actions";
 import { cn } from "@/lib/utils";
 import type { IgMedia } from "@/lib/meta/media";
 import type { Trigger, TriggerType } from "@/lib/supabase/types";
 import type { CanvasStep } from "./flow-canvas";
-import type { Btn } from "./step-fields";
+import { STEP_LABELS, StepFields, type Btn } from "./step-fields";
 
 type Tab = "post" | "comments" | "dm";
 
@@ -170,7 +170,7 @@ function Avatar({ account, size = 28 }: { account: Account; size?: number }) {
   );
 }
 
-function Phone({ tab, s, post, account }: { tab: Tab; s: CompactInput; post: IgMedia | null; account: Account }) {
+function Phone({ tab, s, post, account, steps }: { tab: Tab; s: CompactInput; post: IgMedia | null; account: Account; steps?: CanvasStep[] }) {
   const comment = s.keywords[0] || "Leaves a comment";
   const reply = s.replyOn ? s.replies.find((r) => r.trim()) : null;
   const linkBtns = s.link.buttons.filter((b) => b.title.trim());
@@ -198,6 +198,7 @@ function Phone({ tab, s, post, account }: { tab: Tab; s: CompactInput; post: IgM
                   {s.type === "story_mention" ? "Mentioned you in their story" : s.type === "welcome" ? "Hi! 👋" : s.keywords[0] || (s.type === "story_reply" ? "🔥" : "Hello")}
                 </span>
               )}
+              {steps ? <StepsChat steps={steps} account={account} /> : <>
               {s.opening.on && (
                 <>
                   <Bot account={account}>
@@ -213,6 +214,7 @@ function Phone({ tab, s, post, account }: { tab: Tab; s: CompactInput; post: IgM
                   <span key={i} className="mt-2 block rounded-lg bg-[#2f3136] px-6 py-2 text-center">{b.title}</span>
                 ))}
               </Bot>
+              </>}
             </div>
             <div className="m-3 flex items-center gap-2 rounded-full bg-[#1c1d20] px-3 py-2 text-[13px] text-zinc-500">
               <span className="size-6 rounded-full bg-[#2563eb]" /> Message...
@@ -273,6 +275,53 @@ function Phone({ tab, s, post, account }: { tab: Tab; s: CompactInput; post: IgM
   );
 }
 
+/** The whole conversation a longer automation sends, step by step. */
+function StepsChat({ steps, account }: { steps: CanvasStep[]; account: Account }) {
+  const note = (icon: React.ReactNode, text: string, key: string) => (
+    <span key={key} className="flex items-center gap-1.5 self-center rounded-full bg-white/10 px-2.5 py-1 text-[11px] text-zinc-300">{icon}{text}</span>
+  );
+  const btn = (t: string, i: number) => <span key={i} className="mt-2 block rounded-lg bg-[#2f3136] px-6 py-2 text-center">{t || "Button"}</span>;
+  return (
+    <>
+      {steps.map((st) => {
+        const c = st.content as Record<string, unknown>;
+        const text = String(c.text ?? "");
+        switch (st.type) {
+          case "message":
+            return (
+              <div key={st.id} className="flex flex-col gap-2">
+                <Bot account={account}><p className="whitespace-pre-line">{text}</p></Bot>
+                {!!((c.quick_replies as string[]) ?? []).length && (
+                  <div className="ml-7 flex flex-wrap gap-1.5">{(c.quick_replies as string[]).map((q, i) => <span key={i} className="rounded-full border border-white/30 px-2.5 py-1 text-[12px]">{q}</span>)}</div>
+                )}
+              </div>
+            );
+          case "buttons":
+            return <Bot key={st.id} account={account}><p className="whitespace-pre-line">{text}</p>{((c.buttons as Btn[]) ?? []).map((b, i) => btn(b.title, i))}</Bot>;
+          case "follow_gate": {
+            const b = String(c.button_title ?? "I've followed");
+            return (
+              <div key={st.id} className="flex flex-col gap-3">
+                <Bot account={account}><p className="whitespace-pre-line">{text}</p>{btn(b, 0)}</Bot>
+                <span className="self-end rounded-2xl bg-[#7c4dff] px-3 py-2">{b}</span>
+                <span className="self-center text-[11px] font-medium text-[#ff5c85]">If not following yet</span>
+                <Bot account={account}><p className="whitespace-pre-line">{String(c.not_following_text ?? "")}</p>{btn(b, 0)}</Bot>
+                <span className="self-center text-[11px] font-medium text-emerald-400">Once they follow</span>
+              </div>
+            );
+          }
+          case "delay":
+            return note(<Clock className="size-3" />, `Waits ${c.minutes ?? 10} min`, st.id);
+          case "add_tag":
+            return note(<Tag className="size-3" />, `Tagged ${String(c.tag || "...")}`, st.id);
+          case "capture_input":
+            return <Bot key={st.id} account={account}><p className="whitespace-pre-line">{String(c.prompt ?? "")}</p></Bot>;
+        }
+      })}
+    </>
+  );
+}
+
 function Phone2() {
   return (
     <span className="ml-auto flex gap-3">
@@ -304,6 +353,8 @@ export function CompactEditor({
   onSaved,
   triggerOnly = false,
   beforeSave,
+  steps,
+  onStepChange,
 }: {
   flowId: string;
   name: string;
@@ -317,6 +368,9 @@ export function CompactEditor({
   triggerOnly?: boolean;
   /** Runs first (saves the Node steps); false stops the save. */
   beforeSave?: () => Promise<boolean>;
+  /** With triggerOnly: every step, edited in place. */
+  steps?: CanvasStep[];
+  onStepChange?: (id: string, patch: Record<string, unknown>) => void;
 }) {
   const { anyPost, anyWord, keywordText } = s;
   const [showAll, setShowAll] = useState(false);
@@ -351,7 +405,7 @@ export function CompactEditor({
 
   return (
     <div className="flex h-[calc(100vh-210px)] min-h-[640px] overflow-hidden rounded-2xl border bg-white">
-      <div className={cn("flex shrink-0 flex-col gap-10 overflow-y-auto px-9 py-8", triggerOnly ? "w-full max-w-3xl" : "w-[520px] border-r")}>
+      <div className={cn("flex shrink-0 flex-col gap-10 overflow-y-auto px-9 py-8", "w-[520px] border-r")}>
         <Section title="When this happens">
           <div className="grid grid-cols-1 gap-2.5">
             {START_TYPES.map((t) => (
@@ -448,8 +502,18 @@ export function CompactEditor({
         </div>
         )}
 
-        {s.type && triggerOnly && (
-          <p className="rounded-xl bg-[#f3f3f3] p-4 text-sm text-zinc-600">This automation is longer than Compact can show, so what it sends is set up in Node. Switch to Node to change the messages.</p>
+        {s.type && triggerOnly && steps && (
+          <div onFocus={() => setTab("dm")} onClick={() => setTab("dm")}>
+            <Section title="They will get">
+              {steps.map((st, i) => (
+                <Block key={st.id}>
+                  <p className="mb-3 text-[15px] font-medium text-zinc-800">{i === 0 ? "" : "Then "}{i + 1}. {STEP_LABELS[st.type]}</p>
+                  <StepFields step={st} onChange={(p) => { onStepChange?.(st.id, p); setMsg(null); }} />
+                </Block>
+              ))}
+              <p className="text-sm text-zinc-500">To add, remove or reorder steps, switch to Node.</p>
+            </Section>
+          </div>
         )}
 
         {s.type && !triggerOnly && (
@@ -501,7 +565,7 @@ export function CompactEditor({
 
       <div className="relative flex flex-1 flex-col bg-[#f3f3f3]">
         <div className="flex items-center justify-between px-8 pt-6">
-          <span className="text-zinc-500">{triggerOnly ? "" : "Preview"}</span>
+          <span className="text-zinc-500">Preview</span>
           <div className="flex items-center gap-3">
             {msg?.error && <span className="max-w-sm text-sm text-red-600">{msg.error}</span>}
             {msg?.ok && !pending && <span data-saved className="text-sm text-emerald-700">{msg.ok}</span>}
@@ -519,15 +583,8 @@ export function CompactEditor({
             )}
           </div>
         </div>
-        {triggerOnly && (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 px-8 text-center text-zinc-500">
-            <Send className="size-6" />
-            <p>When this happens, it sends the messages you built in Node.</p>
-          </div>
-        )}
-        {!triggerOnly && (
         <div className="flex flex-1 flex-col items-center justify-center gap-5 overflow-y-auto py-6">
-          <Phone tab={shownTab} s={s} post={post} account={account} />
+          <Phone tab={shownTab} s={s} post={post} account={account} steps={triggerOnly ? steps : undefined} />
           {isComment && (
           <div className="flex rounded-full bg-[#e4e4e4] p-1 text-sm">
             {(["post", "comments", "dm"] as Tab[]).map((t) => (
@@ -538,7 +595,6 @@ export function CompactEditor({
           </div>
           )}
         </div>
-        )}
       </div>
 
       {modal && (
