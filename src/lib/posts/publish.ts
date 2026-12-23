@@ -62,6 +62,8 @@ const fail = async (id: string, error: string) => {
 /** Plain-language version of the Meta errors people are likely to hit. */
 function explain(err: unknown): string {
   if (err instanceof MetaApiError) {
+    // 200/5258005 is Meta blocking the whole app, not a missing permission.
+    if (err.code === 200 && err.subcode === 5258005) return `Meta has blocked TOKAA's API access. Check the app's dashboard in Meta, then try again. (${err.describe()})`;
     if (err.code === 10 || err.code === 200) return "Instagram has not allowed TOKAA to publish yet. Add the instagram_content_publish permission in Meta, then reconnect the account.";
     if (err.code === 9 || err.subcode === 2207042) return "Instagram's daily publishing limit is reached. Try again tomorrow.";
     return err.describe();
