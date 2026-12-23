@@ -113,6 +113,8 @@ const TEMPLATES: Template[] = [
     fields: [
       { key: "keyword", label: "Word people comment", kind: "keyword", value: "FREE" },
       { key: "gate", label: "Ask them to follow", kind: "textarea", value: "Follow me first, then tap the button below to get it.", max: 640 },
+      { key: "gate_button", label: "Follow button text", kind: "text", value: "I've followed", max: 20 },
+      { key: "not_following", label: "If not following yet", kind: "textarea", value: "Looks like you haven't followed yet. Follow me, then tap again.", max: 640 },
       { key: "text", label: "DM after they follow", kind: "textarea", value: "Thanks for following, {first_name}! Here it is.", max: 640 },
       { key: "button", label: "Button text", kind: "text", value: "Get it", max: 20 },
       { key: "url", label: "Link", kind: "url", value: "" },
@@ -120,7 +122,7 @@ const TEMPLATES: Template[] = [
     build: (v) => ({
       triggers: [{ type: "comment_keyword", keywords: words(v.keyword), public_replies: REPLIES }],
       steps: [
-        { type: "follow_gate", content: { text: v.gate } },
+        { type: "follow_gate", content: { text: v.gate, button_title: v.gate_button, not_following_text: v.not_following } },
         { type: "buttons", content: { text: v.text, buttons: [{ kind: "url", title: v.button, url: v.url }] } },
       ],
     }),

@@ -19,7 +19,7 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { ArrowRight, Clock, ExternalLink, Maximize2, MessageSquare, Minus, MousePointerClick, Plus, Tag, TextCursorInput, UserCheck, Zap } from "lucide-react";
+import { ArrowRight, Clock, ExternalLink, Maximize2, MessageSquare, Minus, MousePointerClick, Plus, RotateCcw, Tag, TextCursorInput, UserCheck, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { STEP_LABELS, type Btn } from "./step-fields";
 import type { EditorStep } from "@/app/dashboard/actions";
@@ -199,6 +199,7 @@ function StepNode({ id, data }: NodeProps<Node<StepNodeData>>) {
         )}
       </div>
       <Handle type="source" position={Position.Right} className={port} />
+      {step.type === "follow_gate" && <Handle id="nf" type="source" position={Position.Bottom} className={port} />}
       {data.last && <EndPlus nodeId={id} onAdd={data.onAdd} />}
     </div>
   );
@@ -315,8 +316,50 @@ function LinkEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targ
   );
 }
 
-const nodeTypes = { step: StepNode, trigger: TriggerNode };
-const edgeTypes = { link: LinkEdge };
+type NotFollowingData = { step: CanvasStep; selected: boolean };
+
+/** The follow gate's other branch: what people get while they don't follow yet. Click to edit it on the gate. */
+function NotFollowingNode({ data }: NodeProps<Node<NotFollowingData>>) {
+  const c = data.step.content;
+  return (
+    <div className={cn(card, "cursor-pointer", data.selected ? "border-[#3b82f6]" : "border-[#232a36] hover:border-[#334055]")} style={{ width: NODE_WIDTH }}>
+      <Handle type="target" position={Position.Top} className={port} />
+      <div className="flex items-center gap-2 px-3 pt-2 pb-2.5">
+        <span className="size-1.5 rounded-full bg-[#F00D46]" />
+        <span className="text-sm text-zinc-100">If not following yet</span>
+      </div>
+      <div className="rounded-xl bg-[#1b212c] p-3">
+        <p className="mb-1 text-[11px] text-zinc-500">Message</p>
+        <p className="line-clamp-4 text-[13px] leading-relaxed whitespace-pre-line text-zinc-200">
+          {String(c.not_following_text || "Looks like you haven't followed yet, tap again once you have.")}
+        </p>
+        <span className="mt-2.5 flex items-center justify-between rounded-lg bg-[#232a36] px-3 py-1.5 text-xs text-zinc-200">
+          {String(c.button_title || "I've followed")} <RotateCcw className="size-3 text-[#3b82f6]" />
+        </span>
+        <p className="mt-2 text-[11px] text-zinc-500">Every tap checks again. Once they follow, the next steps run.</p>
+      </div>
+    </div>
+  );
+}
+
+/** Plain labelled link with no insert button (for the not-following branch). */
+function BranchEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data }: EdgeProps<Edge<{ label: string }>>) {
+  const [path, lx, ly] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
+  return (
+    <>
+      <BaseEdge id={id} path={path} style={{ stroke: "#F00D46", strokeWidth: 1.5, strokeDasharray: "5 4" }} />
+      <EdgeLabelRenderer>
+        <span className="nodrag nopan absolute rounded-md bg-[#0b0e14] px-1.5 text-[10px] text-zinc-400" style={{ transform: `translate(-50%, -50%) translate(${lx}px, ${ly}px)` }}>
+          {data?.label}
+        </span>
+      </EdgeLabelRenderer>
+    </>
+  );
+}
+
+const nodeTypes = { step: StepNode, trigger: TriggerNode, notFollowing: NotFollowingNode };
+const edgeTypes = { link: LinkEdge, branch: BranchEdge };
+const NF = "::not-following";
 
 function ZoomPill() {
   const { zoomIn, zoomOut, fitView } = useReactFlow();
@@ -376,13 +419,19 @@ export function FlowCanvas({
         position: s.pos ?? auto[i],
         data: { step: s, index: i, selected: s.id === selectedId, last: i === steps.length - 1, onAdd: (t: StepType) => onInsertAfter(i, t) },
       })),
+      // Each follow gate shows its "not following yet" branch below it.
+      ...steps.flatMap((s, i) =>
+        s.type === "follow_gate"
+          ? [{ id: s.id + NF, type: "notFollowing", position: { x: (s.pos ?? auto[i]).x, y: (s.pos ?? auto[i]).y + 300 }, draggable: false, data: { step: s, selected: s.id === selectedId } }]
+          : [],
+      ),
     ];
     // Keep React Flow's measured sizes so nodes don't flicker on every edit.
     setNodes((prev) => built.map((n) => ({ ...n, measured: prev.find((p) => p.id === n.id)?.measured })));
   }, [flowId, onSetup, onRemove, otherTriggers, onUseTrigger, steps, triggers, selectedId, onInsertAfter, setNodes]);
 
   const chain = ["trigger", ...steps.map((s) => s.id)];
-  const edges: Edge<LinkData>[] = chain.slice(0, -1).map((src, i) => ({
+  const edges: Edge[] = chain.slice(0, -1).map((src, i): Edge => ({
     id: `e-${src}-${chain[i + 1]}`,
     source: src,
     target: chain[i + 1],
@@ -390,6 +439,9 @@ export function FlowCanvas({
     selectable: false,
     data: { label: i === 0 ? "Start" : edgeLabel(steps[i - 1]), onInsert: (t: StepType) => onInsertAfter(i - 1, t) },
   }));
+  for (const s of steps.filter((st) => st.type === "follow_gate")) {
+    edges.push({ id: `nf-${s.id}`, source: s.id, sourceHandle: "nf", target: s.id + NF, type: "branch", selectable: false, data: { label: "Not following yet" } });
+  }
 
   return (
     <ReactFlow
@@ -398,8 +450,8 @@ export function FlowCanvas({
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
-      onNodeDragStop={(_, node) => node.id !== "trigger" && onMove(node.id, node.position)}
-      onNodeClick={(_, node) => onSelect(node.id === "trigger" ? null : node.id)}
+      onNodeDragStop={(_, node) => node.id !== "trigger" && !node.id.endsWith(NF) && onMove(node.id, node.position)}
+      onNodeClick={(_, node) => onSelect(node.id === "trigger" ? null : node.id.replace(NF, ""))}
       onPaneClick={() => onSelect(null)}
       nodesConnectable={false}
       fitView
