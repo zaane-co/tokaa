@@ -123,17 +123,22 @@ function Preview({ kind, media, caption, account }: { kind: Kind; media: PostMed
 export function PostComposer({
   initial,
   account,
+  startAt,
+  startKind,
 }: {
   initial: ScheduledPost | null;
+  startAt?: string;
+  startKind?: Kind;
   account: { username: string; picture: string | null };
 }) {
   const router = useRouter();
   const locked = initial?.status === "published" || initial?.status === "publishing";
-  const [kind, setKind] = useState<Kind>(initial?.kind ?? "post");
+  const [kind, setKind] = useState<Kind>(initial?.kind ?? startKind ?? "post");
   const [media, setMedia] = useState<PostMedia[]>(initial?.media ?? []);
   const [caption, setCaption] = useState(initial?.caption ?? "");
   const [when, setWhen] = useState(() => {
     if (initial) return toLocalInput(new Date(initial.publish_at));
+    if (startAt) return toLocalInput(new Date(startAt));
     const d = new Date(Date.now() + 60 * 60_000);
     d.setMinutes(0, 0, 0);
     return toLocalInput(d);
