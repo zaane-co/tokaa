@@ -11,6 +11,7 @@ import { ACCOUNT_COOKIE, accountToken, selectedAccount } from "@/lib/accounts";
 import { subscribeWebhooks } from "@/lib/meta/oauth";
 import { refreshTokens } from "@/lib/tokens";
 import { stepSchemas } from "@/lib/flows/schema";
+import { getTemplate } from "@/lib/flows/library";
 import { MetaApiError } from "@/lib/meta/client";
 import { errorMessage } from "@/lib/logger";
 import type { Json, StepType, TriggerType } from "@/lib/supabase/types";
@@ -256,4 +257,65 @@ export async function attachTrigger(triggerId: string, flowId: string): Promise<
   if (error) return { error: error.message };
   revalidatePath("/dashboard/flows");
   return { error: null };
+}
+
+// Ready-made automations ------------------------------------------------------
+
+/**
+ * Builds an automation from a ready-made template: the flow, its steps (saved
+ * through saveFlow so they are validated the same way) and its triggers.
+ */
+export async function createFromTemplate(
+  key: string,
+  values: Record<string, string>,
+  live: boolean,
+): Promise<{ error: string | null; flowId?: string }> {
+  const account = await ctx();
+  const template = getTemplate(key);
+  if (!template) return { error: "That ready-made automation no longer exists." };
+
+  const v: Record<string, string> = {};
+  for (const f of template.fields) {
+    const value = String(values[f.key] ?? "").trim();
+    if (!value) return { error: `${f.label} is empty.` };
+    if (f.kind === "url" && !/^https?:\/\/\S+\.\S+/.test(value)) return { error: `${f.label} must be a full web address starting with https://` };
+    if (f.max && value.length > f.max) return { error: `${f.label} is too long (${f.max} characters at most).` };
+    v[f.key] = value;
+  }
+
+  const built = template.build(v);
+  const { data: flow, error } = await db()
+    .from("flows")
+    .insert({ account_id: account.id, name: template.name, template_key: template.key })
+    .select("id")
+    .single();
+  if (error || !flow) return { error: error?.message ?? "Could not create the automation." };
+
+  const saved = await saveFlow(flow.id, template.name, built.steps.map((s) => ({ type: s.type, content: s.content })));
+  if (saved.error) {
+    await db().from("flows").delete().eq("id", flow.id);
+    return { error: saved.error };
+  }
+
+  const { error: tErr } = await db()
+    .from("triggers")
+    .insert(
+      built.triggers.map((t) => ({
+        account_id: account.id,
+        type: t.type,
+        keywords: t.keywords,
+        match_type: "contains" as const,
+        post_id: null,
+        flow_id: flow.id,
+        public_replies: t.public_replies,
+        is_active: live,
+      })),
+    );
+  if (tErr) {
+    await db().from("flows").delete().eq("id", flow.id);
+    return { error: tErr.message };
+  }
+
+  revalidatePath("/dashboard/flows");
+  return { error: null, flowId: flow.id };
 }

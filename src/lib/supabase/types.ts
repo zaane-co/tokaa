@@ -53,7 +53,7 @@ export type Contact = {
   first_seen_dm_at: string | null;
 };
 
-export type Flow = { id: string; account_id: string; name: string; created_at: string };
+export type Flow = { id: string; account_id: string; name: string; created_at: string; template_key: string | null };
 
 export type FlowStep = {
   id: string;

@@ -5,6 +5,8 @@ import { db } from "@/lib/supabase/admin";
 import { createFlow } from "@/app/dashboard/actions";
 import { NoAccount } from "@/components/dashboard/no-account";
 import type { Trigger } from "@/lib/supabase/types";
+import { templateCatalog } from "@/lib/flows/library";
+import { TemplateGallery } from "./template-gallery";
 
 /** One plain sentence saying what starts the automation. */
 function describe(t: Pick<Trigger, "type" | "keywords" | "post_id">): { icon: typeof MessageCircle; text: React.ReactNode } {
@@ -32,20 +34,26 @@ function describe(t: Pick<Trigger, "type" | "keywords" | "post_id">): { icon: ty
   }
 }
 
-export default async function AutomationsPage() {
+export default async function AutomationsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab } = await searchParams;
   const { current } = await selectedAccount();
   if (!current) return <NoAccount />;
   const [{ data: flows }, { data: triggers }] = await Promise.all([
-    db().from("flows").select("id, name, created_at").eq("account_id", current.id).order("created_at", { ascending: false }),
+    db().from("flows").select("id, name, created_at, template_key").eq("account_id", current.id).order("created_at", { ascending: false }),
     db().from("triggers").select("id, type, keywords, post_id, flow_id, is_active").eq("account_id", current.id).order("created_at"),
   ]);
   const byFlow = new Map<string, NonNullable<typeof triggers>>();
   for (const t of triggers ?? []) if (t.flow_id) byFlow.set(t.flow_id, [...(byFlow.get(t.flow_id) ?? []), t]);
+  const inUse: Record<string, number> = {};
+  for (const f of flows ?? []) if (f.template_key) inUse[f.template_key] = (inUse[f.template_key] ?? 0) + 1;
+  // A new account lands on the ready-made automations.
+  const library = tab === "ready" || (tab !== "mine" && !flows?.length);
+  const tabClass = (on: boolean) => (on ? "border-b-2 border-zinc-900 pb-2.5 font-semibold text-zinc-900" : "border-b-2 border-transparent pb-2.5 text-zinc-500 hover:text-zinc-900");
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold tracking-tight">My Automations</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Automations</h1>
         <form action={createFlow}>
           <input type="hidden" name="name" value="New automation" />
           <button type="submit" className="flex items-center gap-2 rounded-lg bg-[#2563eb] px-5 py-2.5 font-medium text-white hover:bg-[#1d4ed8]">
@@ -54,10 +62,27 @@ export default async function AutomationsPage() {
         </form>
       </div>
 
-      {!flows?.length ? (
+      <div className="flex gap-6 border-b text-sm">
+        <Link href="/dashboard/flows?tab=mine" className={tabClass(!library)}>
+          My automations{flows?.length ? ` (${flows.length})` : ""}
+        </Link>
+        <Link href="/dashboard/flows?tab=ready" className={tabClass(library)}>
+          Ready-made
+        </Link>
+      </div>
+
+      {library ? (
+        <TemplateGallery templates={templateCatalog} inUse={inUse} />
+      ) : !flows?.length ? (
         <div className="rounded-2xl bg-[#f3f3f3] p-10 text-center">
           <p className="text-lg font-semibold">No automations yet</p>
-          <p className="mt-1 text-zinc-500">An automation has two parts: what starts it (a comment, a DM, a story reply) and the messages it sends back.</p>
+          <p className="mt-1 text-zinc-500">
+            Start from a{" "}
+            <Link href="/dashboard/flows?tab=ready" className="font-medium text-zinc-900 underline">
+              ready-made automation
+            </Link>{" "}
+            or build your own with New Automation.
+          </p>
         </div>
       ) : (
         <div className="flex flex-col gap-3">
